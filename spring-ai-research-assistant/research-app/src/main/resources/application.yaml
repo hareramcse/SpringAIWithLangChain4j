@@ -105,5 +105,5 @@ management:
 info:
   app:
     name: AI Research Assistant
-    description: Multi-agent AI Research Assistant (LangGraph4j orchestration) with advanced RAG, guardrails, evaluation, and observability
+    description: LangGraph4j multi-agent research API — see /docs.html
     version: 0.0.1-SNAPSHOT

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Documentation · AI Research Assistant</title>
+  <link rel="stylesheet" href="/css/console.css" />
+  <style>
+    .doc { max-width: 52rem; line-height: 1.55; }
+    .doc h2 { margin-top: 1.5rem; font-size: 1.1rem; }
+    .doc h3 { margin-top: 1rem; font-size: 0.95rem; color: var(--muted); }
+    .doc p, .doc li { font-size: 0.9rem; color: var(--text); }
+    .doc code { background: #121a26; padding: 0.1rem 0.35rem; border-radius: 4px; font-size: 0.85rem; }
+    .doc pre { background: #121a26; padding: 0.75rem; border-radius: 8px; overflow-x: auto; font-size: 0.8rem; border: 1px solid var(--border); }
+    .flow { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; font-size: 0.85rem; margin: 0.5rem 0 1rem; }
+    .flow span { padding: 0.25rem 0.5rem; border: 1px solid var(--border); border-radius: 6px; }
+    table.modules { width: 100%; font-size: 0.85rem; margin-top: 0.5rem; }
+    table.modules th { text-align: left; color: var(--muted); }
+    table.modules td, table.modules th { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .doc a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">RA</span>
+      <div><strong>Documentation</strong><small>Architecture &amp; APIs</small></div>
+    </div>
+    <nav class="nav">
+      <a href="/index.html" style="color:var(--muted);text-decoration:none;padding:0.55rem 0.75rem;display:block">← Operator console</a>
+      <a href="/swagger-ui.html" style="color:var(--muted);text-decoration:none;padding:0.55rem 0.75rem;display:block">OpenAPI / Swagger</a>
+    </nav>
+  </aside>
+  <main class="main">
+    <header class="topbar"><h1>AI Research Assistant</h1></header>
+    <article class="panels doc">
+      <div class="card">
+        <h2>What this application does</h2>
+        <p>
+          A multi-module <strong>Spring Boot 4</strong> service that answers research questions using
+          <strong>LangGraph4j</strong> to orchestrate specialist LLM agents, <strong>LangChain4j</strong> for models and
+          embeddings, and <strong>PostgreSQL + pgvector</strong> for relational data and vector search.
+        </p>
+        <p>
+          Operator UI: <a href="/index.html">/</a> · HTTP API: <code>/api/*</code> · Interactive schema:
+          <a href="/swagger-ui.html">/swagger-ui.html</a>
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>LangGraph4j research pipeline</h2>
+        <p><code>POST /api/research</code> runs guardrails and cache in the controller, then invokes a compiled graph:</p>
+        <div class="flow">
+          <span>Researcher</span><span>→</span>
+          <span>Writer</span><span>→</span>
+          <span>Reviewer</span><span>→</span>
+          <span>(revision loop)</span><span>→</span>
+          <span>HITL or complete</span>
+        </div>
+        <p>
+          Conditional edges handle <code>NO_DATA</code>, <code>PASS</code>, <code>NEEDS_REVISION</code> (up to 2 cycles),
+          <code>PARTIAL</code>, and <code>AWAITING_APPROVAL</code> when the reviewer score is below the human threshold.
+        </p>
+        <p>
+          <code>GET /api/research/stream</code> uses the same pipeline but emits SSE events (<code>status</code>, <code>research</code>,
+          <code>report</code>, <code>review</code>, <code>done</code>) after the run completes (not per-graph-node streaming yet).
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>Maven modules</h2>
+        <table class="modules">
+          <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+          <tbody>
+            <tr><td><code>research-app</code></td><td>Runnable JAR, REST controllers, config, static UI</td></tr>
+            <tr><td><code>research-agents</code></td><td>LangGraph4j graph, Researcher / Writer / Reviewer agents, HITL gate</td></tr>
+            <tr><td><code>research-rag</code></td><td>Hybrid RAG, chunking, data pipeline, document versions</td></tr>
+            <tr><td><code>research-workflow</code></td><td>JPA workflow state machine and audit (wraps same graph via orchestrator)</td></tr>
+            <tr><td><code>research-safety</code></td><td>Guardrails, injection/PII checks, audit log</td></tr>
+            <tr><td><code>research-eval</code></td><td>Gold datasets, metrics, regression and A/B helpers</td></tr>
+            <tr><td><code>research-infra</code></td><td>Model routing, semantic cache, latency/cost limits</td></tr>
+            <tr><td><code>research-common</code></td><td>Shared DTOs, errors, cost/trace helpers</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>API areas (summary)</h2>
+        <h3>Research &amp; workflow</h3>
+        <ul>
+          <li><code>POST /api/research</code> — full multi-agent run (see pipeline above)</li>
+          <li><code>POST /api/workflow/start</code> — same LangGraph run plus DB audit/checkpoints</li>
+          <li><code>POST /api/workflow/{id}/resume</code> — re-runs pipeline for the stored question (not graph checkpoint resume)</li>
+          <li><code>GET /api/approvals</code> — human approval queue (in-memory; single-node friendly)</li>
+        </ul>
+        <h3>Knowledge</h3>
+        <ul>
+          <li><code>POST /api/documents/upload</code> — file ingest to pgvector</li>
+          <li><code>POST /api/data/ingest</code> — text through cleaning, versioning, embedding pipeline</li>
+          <li><code>GET /api/data/index-health</code> — embedding staleness check</li>
+        </ul>
+        <h3>Evaluation</h3>
+        <ul>
+          <li><code>POST /api/eval/run</code> — score a question/answer pair</li>
+          <li><code>POST /api/eval/regression</code> — gold dataset via <strong>RAG + fast model</strong> (not the full LangGraph pipeline)</li>
+          <li><code>POST /api/eval/ab-test/*</code> — prompt or model comparisons on gold data</li>
+        </ul>
+        <h3>Operations (optional API key)</h3>
+        <ul>
+          <li><code>/api/admin/*</code> — costs, cache stats, LLM traces</li>
+          <li><code>/api/dx/*</code> — prompt registry and debug helpers</li>
+          <li><code>/api/security/*</code> — audit and tool-usage stats</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Configuration</h2>
+        <ul>
+          <li><code>OPENAI_API_KEY</code> — required for LLM and embeddings</li>
+          <li><code>DB_URL</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code> — PostgreSQL (default port <code>5433</code> in dev)</li>
+          <li><code>API_KEY</code> — if set, send header <code>X-API-Key</code> for admin/DX/security routes</li>
+          <li><code>SPRING_PROFILES_ACTIVE=prod</code> — validate schema, disable Swagger, stricter logging</li>
+          <li><code>DOCKER_COMPOSE_ENABLED=true</code> — start root <code>docker-compose.yml</code> from dev profile</li>
+        </ul>
+        <h3>Run locally</h3>
+        <pre>mvn install -DskipTests
+mvn -pl research-app spring-boot:run</pre>
+      </div>
+
+      <div class="card">
+        <h2>Production notes</h2>
+        <ul>
+          <li>Use profile <code>prod</code> and external secrets; do not rely on default DB passwords.</li>
+          <li>Replace in-memory <code>HumanApprovalGate</code> and consider LangGraph4j checkpoint savers for true mid-run resume.</li>
+          <li>Put authentication (API gateway or Spring Security) in front of all <code>/api/*</code> routes as needed.</li>
+        </ul>
+      </div>
+    </article>
+  </main>
+</body>
+</html>

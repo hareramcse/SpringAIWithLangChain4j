@@ -26,18 +26,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Evaluation endpoints — scoring, regression testing, and A/B testing.
- *
- * <p>Endpoints:</p>
- * <ul>
- *   <li>{@code POST /api/eval/run} — evaluate a single question/answer pair</li>
- *   <li>{@code POST /api/eval/regression} — run the full gold dataset suite</li>
- *   <li>{@code POST /api/eval/ab-test/prompts} — compare two prompt templates</li>
- *   <li>{@code POST /api/eval/ab-test/models} — compare gpt-4o vs gpt-4o-mini</li>
- *   <li>{@code GET  /api/eval/gold-datasets} — list loaded test cases</li>
- * </ul>
- */
+/** RAG quality metrics, gold-dataset regression (RAG + fast model), and prompt/model A/B tests. */
 @Slf4j
 @RestController
 @RequestMapping("/api/eval")

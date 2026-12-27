@@ -12,5 +12,6 @@ public class WebConfig implements WebMvcConfigurer {
 	public void addViewControllers(ViewControllerRegistry registry) {
 		registry.addRedirectViewController("/app", "/index.html");
 		registry.addRedirectViewController("/console", "/index.html");
+		registry.addRedirectViewController("/docs", "/docs.html");
 	}
 }
