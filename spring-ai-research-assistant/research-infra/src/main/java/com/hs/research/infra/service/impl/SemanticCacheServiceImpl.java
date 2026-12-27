@@ -26,6 +26,7 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 	private final EmbeddingStore<TextSegment> cacheStore;
 	private final EmbeddingModel embeddingModel;
 	private final double similarityThreshold;
+	private final boolean enabled;
 
 	private final AtomicLong hits = new AtomicLong(0);
 	private final AtomicLong misses = new AtomicLong(0);
@@ -33,14 +34,19 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 	public SemanticCacheServiceImpl(
 			@Qualifier("cacheEmbeddingStore") EmbeddingStore<TextSegment> cacheStore,
 			EmbeddingModel embeddingModel,
-			@Value("${app.cache.similarity-threshold}") double similarityThreshold) {
+			@Value("${app.cache.similarity-threshold}") double similarityThreshold,
+			@Value("${app.cache.enabled}") boolean enabled) {
 		this.cacheStore = cacheStore;
 		this.embeddingModel = embeddingModel;
 		this.similarityThreshold = similarityThreshold;
+		this.enabled = enabled;
 	}
 
 	@Override
 	public Optional<String> lookup(String query) {
+		if (!enabled) {
+			return Optional.empty();
+		}
 		Embedding queryEmbedding = embeddingModel.embed(query).content();
 		EmbeddingSearchRequest searchRequest = EmbeddingSearchRequest.builder()
 				.queryEmbedding(queryEmbedding)
@@ -67,6 +73,9 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 
 	@Override
 	public void store(String query, String response) {
+		if (!enabled) {
+			return;
+		}
 		Metadata metadata = new Metadata();
 		metadata.put("response", response);
 		metadata.put("cached_at", String.valueOf(System.currentTimeMillis()));
@@ -80,7 +89,7 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 
 	@Override
 	public CacheStats getStats() {
-		return new CacheStats(hits.get(), misses.get());
+		return new CacheStats(hits.get(), misses.get(), enabled);
 	}
 
 	@Override

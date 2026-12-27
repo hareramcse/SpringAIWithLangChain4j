@@ -60,6 +60,7 @@ app:
     table: research_embeddings
     dimension: 512
   cache:
+    enabled: false
     table: semantic_cache
     similarity-threshold: 0.95
   models:

@@ -27,8 +27,8 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 	private final ModelRouter modelRouter;
 	private final OrchestratorService orchestratorService;
 
-	@Value("${app.rag.strict-knowledge-base-only}")
-	private boolean strictKnowledgeBaseOnly;
+	@Value("${app.cache.enabled}")
+	private boolean semanticCacheEnabled;
 
 	@Override
 	@Observed(name = "research.execute", contextualName = "research-pipeline")
@@ -47,7 +47,7 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 		}
 		String safeQuestion = guardrailResult.processedInput();
 
-		boolean useSemanticCache = !strictKnowledgeBaseOnly;
+		boolean useSemanticCache = semanticCacheEnabled;
 		if (useSemanticCache && !skipCache) {
 			Optional<String> cached = cacheService.lookup(safeQuestion);
 			if (cached.isPresent()) {

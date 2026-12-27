@@ -12,7 +12,7 @@ public interface SemanticCacheService {
 
 	void clearStats();
 
-	record CacheStats(long hits, long misses) {
+	record CacheStats(long hits, long misses, boolean enabled) {
 		public double hitRate() {
 			long total = hits + misses;
 			return total == 0 ? 0.0 : (double) hits / total;

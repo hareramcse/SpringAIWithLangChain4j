@@ -62,18 +62,39 @@ public class TraceInterceptor {
 		long latencyMs = Duration.between(start, Instant.now()).toMillis();
 		int estimatedInputTokens = estimateTokens(prompt);
 		int estimatedOutputTokens = estimateTokens(response);
+		return recordObservedCall(
+				operation, model, estimatedInputTokens, estimatedOutputTokens,
+				latencyMs, prompt, response, true, null);
+	}
 
-		costTracker.recordUsage(model, operation, estimatedInputTokens, estimatedOutputTokens);
+	/**
+	 * Records token usage and an in-memory trace for a completed {@link dev.langchain4j.model.chat.ChatModel} call.
+	 */
+	public TraceRecord recordObservedCall(
+			String operation,
+			String model,
+			int inputTokens,
+			int outputTokens,
+			long latencyMs,
+			String prompt,
+			String response,
+			boolean success,
+			String error) {
+		int in = Math.max(0, inputTokens);
+		int out = Math.max(0, outputTokens);
+		if (success) {
+			costTracker.recordUsage(model, operation, in, out);
+		}
 
 		TraceRecord record = new TraceRecord(
 				operation, model, truncate(prompt, 200), truncate(response, 200),
-				estimatedInputTokens, estimatedOutputTokens,
-				latencyMs, true, null, System.currentTimeMillis()
-		);
+				in, out, latencyMs, success, error, System.currentTimeMillis());
 		traces.add(record);
 
-		log.info("[TRACE] op={} model={} latency={}ms tokens={}+{} status=OK",
-				operation, model, latencyMs, estimatedInputTokens, estimatedOutputTokens);
+		if (success) {
+			log.info("[TRACE] op={} model={} latency={}ms tokens={}+{} status=OK",
+					operation, model, latencyMs, in, out);
+		}
 		return record;
 	}
 

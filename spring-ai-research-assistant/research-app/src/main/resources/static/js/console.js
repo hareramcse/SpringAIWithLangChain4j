@@ -441,10 +441,18 @@ function bindTools() {
         api("/api/admin/cache/stats"),
         api("/api/admin/traces?limit=10"),
       ]);
+      const totalCost = costs.totalCost ?? 0;
+      const llmCalls = costs.totalCalls ?? 0;
+      const hits = cache.hits ?? 0;
+      const misses = cache.misses ?? 0;
+      const cacheNote = cache.enabled === false ? " (disabled)" : "";
       document.getElementById("opsStats").innerHTML = `
-        <div class="stat"><div class="val">$${(costs.totalCost ?? 0).toFixed(4)}</div><div class="lbl">Total cost</div></div>
-        <div class="stat"><div class="val">${cache.hits ?? 0}</div><div class="lbl">Cache hits</div></div>
-        <div class="stat"><div class="val">${cache.misses ?? 0}</div><div class="lbl">Cache misses</div></div>`;
+        <div class="stat"><div class="val">$${totalCost < 0.0001 && llmCalls > 0 ? totalCost.toFixed(6) : totalCost.toFixed(4)}</div><div class="lbl">Total cost · ${llmCalls} LLM calls</div></div>
+        <div class="stat"><div class="val">${hits}</div><div class="lbl">Cache hits${cacheNote}</div></div>
+        <div class="stat"><div class="val">${misses}</div><div class="lbl">Cache misses${cacheNote}</div></div>`;
+      if (llmCalls === 0) {
+        toast("No LLM costs recorded yet — run Research flow or Eval first, then refresh.");
+      }
       document.getElementById("opsTraces").textContent = JSON.stringify(traces, null, 2);
     } catch (e) { toast(e.message, true); }
   };

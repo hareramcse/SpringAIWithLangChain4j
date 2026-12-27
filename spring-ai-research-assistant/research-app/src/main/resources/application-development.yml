@@ -18,6 +18,8 @@ langchain4j:
       log-responses: true
 
 app:
+  cache:
+    enabled: true
   rag:
     bootstrap-sample-kb: true
   pgvector:
