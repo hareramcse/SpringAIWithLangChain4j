@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>How to use · Research Assistant</title>
+  <link rel="stylesheet" href="/css/console.css?v=ux1" />
+  <style>
+    .help { max-width: 44rem; line-height: 1.55; }
+    .help h2 { margin-top: 1.25rem; font-size: 1.05rem; }
+    .help p, .help li { font-size: 0.9rem; color: var(--text); }
+    .help li { margin-bottom: 0.35rem; color: var(--muted); }
+    table.compare { width: 100%; font-size: 0.85rem; border-collapse: collapse; margin: 0.75rem 0; }
+    table.compare th, table.compare td { border: 1px solid var(--border); padding: 0.45rem 0.55rem; text-align: left; vertical-align: top; }
+    table.compare th { background: #121a26; color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">RA</span>
+      <div><strong>Research Assistant</strong><small>Operator guide</small></div>
+    </div>
+    <nav class="nav">
+      <a href="/index.html" style="color:var(--text);text-decoration:none;padding:0.55rem 0.75rem;display:block;font-weight:600">← Console</a>
+    </nav>
+    <footer class="sidebar-foot">
+      <a href="/docs.html" class="link-muted">For developers (architecture)</a>
+    </footer>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-titles">
+        <h1>How to use the console</h1>
+        <p class="topbar-sub">Plain-language guide for operators — not API reference</p>
+      </div>
+    </header>
+    <article class="panels help">
+      <div class="card">
+        <h2>Pick your path</h2>
+        <table class="compare">
+          <tr><th></th><th>Ask a question (quick)</th><th>Tracked workflow</th></tr>
+          <tr><td>Best for</td><td>Trying ideas, demos, one-off Q&amp;A</td><td>Audit trail, resume after crash, compliance IDs</td></tr>
+          <tr><td>Knowledge base</td><td colspan="2">Upload documents in step 1 (same pgvector index for both)</td></tr>
+          <tr><td>Human approval</td><td colspan="2">Yellow bar when the Reviewer sends the draft to you</td></tr>
+          <tr><td>After reject</td><td colspan="2">Corrective RAG → Writer → Reviewer (may ask you again)</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Three steps (both modes)</h2>
+        <ol>
+          <li><strong>Add knowledge</strong> — PDF, DOCX, or TXT becomes searchable chunks.</li>
+          <li><strong>Ask</strong> — Watch the <strong>Multi-agent pipeline</strong> panel: Researcher → Writer → Reviewer.</li>
+          <li><strong>Results</strong> — Read the report; use tabs for brief, reviewer notes, and run summary.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h2>Human approval</h2>
+        <p>When the yellow bar appears, you are deciding whether to <strong>publish the draft</strong> or <strong>send it back</strong> for more retrieval and rewriting. Optional feedback helps the next pass.</p>
+        <ul>
+          <li><strong>Approve</strong> — pipeline finishes.</li>
+          <li><strong>Reject</strong> — corrective RAG runs; you may see the yellow bar again with a revised report.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>Common outcomes</h2>
+        <ul>
+          <li><strong>No grounded answer</strong> — wording may not match your uploads; rephrase or add documents.</li>
+          <li><strong>From cache</strong> — turn on <em>Fresh run</em> after new uploads.</li>
+          <li><strong>Workflow chat</strong> — on workflow results, ask questions about that run’s graph state.</li>
+        </ul>
+      </div>
+    </article>
+  </main>
+</body>
+</html>

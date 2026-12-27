@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>AI Research Assistant</title>
-  <link rel="stylesheet" href="/css/console.css?v=cockpit3" />
+  <link rel="stylesheet" href="/css/console.css?v=ux1" />
 </head>
 <body>
   <aside class="sidebar">
@@ -22,8 +22,8 @@
         <label class="field-label" for="apiKey">Admin API key</label>
         <input id="apiKey" type="password" placeholder="Only if API_KEY is set" autocomplete="off" />
       </details>
-      <a href="/docs.html" class="link-muted">Architecture docs</a>
-      <a href="/swagger-ui.html" class="link-muted">API reference</a>
+      <a href="/help.html" class="link-muted">How to use</a>
+      <a href="/docs.html" class="link-muted">For developers</a>
     </footer>
   </aside>
   <main class="main">
@@ -34,24 +34,33 @@
       </div>
       <span id="healthBadge" class="badge">checking…</span>
     </header>
+    <p class="dev-banner hitl-dock" id="devHitlBanner" hidden>
+      Development mode: every run stops for <strong>human approval</strong> after the Reviewer (<code>app.hitl.force-pause</code>).
+    </p>
     <section class="hitl-panel hitl-dock" id="hitlPanel" hidden>
-      <h3>Your turn — human approval</h3>
+      <h3>Your turn — review this draft</h3>
       <p class="hint" id="hitlStepHint">
-        The <strong>Reviewer</strong> sent this draft to you. Approve to finish, or reject to trigger
-        <strong>corrective RAG</strong> and a revised report. Pipeline <strong id="hitlPipelineId">—</strong>.
+        The <strong>Reviewer</strong> flagged this report for you. Pipeline <strong id="hitlPipelineId">—</strong>.
       </p>
+      <p class="hitl-score" id="hitlScoreLine" hidden></p>
+      <div class="hitl-excerpt-wrap">
+        <span class="field-label">Draft preview</span>
+        <div class="hitl-excerpt" id="hitlExcerpt">—</div>
+      </div>
       <label class="field-label" for="hitlFeedback">Feedback (optional)</label>
       <textarea id="hitlFeedback" rows="2" placeholder="Reason for approve / reject…"></textarea>
+      <p class="hint hitl-busy" id="hitlBusyLine" hidden>Pipeline running after your decision…</p>
       <div class="hitl-actions">
-        <button type="button" class="btn" id="hitlApproveBtn">Approve report</button>
-        <button type="button" class="btn danger" id="hitlRejectBtn">Reject</button>
+        <button type="button" class="btn" id="hitlApproveBtn">Approve and publish<span class="btn-sub">Finish the pipeline</span></button>
+        <button type="button" class="btn danger" id="hitlRejectBtn">Reject and improve<span class="btn-sub">Corrective RAG → new draft</span></button>
       </div>
     </section>
     <section class="run-cockpit hitl-dock" id="runCockpit" hidden aria-label="Agent pipeline status">
       <div class="cockpit-head">
         <div>
-          <span class="cockpit-title">Multi-agent pipeline</span>
+          <span class="cockpit-title">Multi-agent pipeline <span class="mode-badge" id="cockpitModeBadge">Quick run</span></span>
           <p class="hint cockpit-meta" id="runMetaLine">No active run</p>
+          <p class="hint pipe-hint" id="pipeStepHint" hidden></p>
         </div>
         <span id="runStatusPill" class="status-pill idle">Idle</span>
       </div>
@@ -74,6 +83,6 @@
     </section>
     <div id="panels" class="panels"></div>
   </main>
-  <script src="/js/console.js?v=cockpit3"></script>
+  <script src="/js/console.js?v=ux1"></script>
 </body>
 </html>

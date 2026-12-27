@@ -83,6 +83,22 @@ let lastPolledPhaseByRun = {};
 let currentPanel = "flow";
 /** Set when status is AWAITING_APPROVAL (buttons read this; DOM id is secondary). */
 let hitlApprovalPipelineId = null;
+/** @type {'idle'|'running'|'terminal'} */
+let cockpitLifecycle = "idle";
+
+const PIPE_STEP_HINTS = {
+  RESEARCHER: "Searching your uploaded documents in the knowledge base",
+  RAG_CORRECT: "Re-fetching documents after rejection or reviewer feedback",
+  WRITER: "Turning research notes into a readable report",
+  REVISER: "Editing the draft based on reviewer feedback",
+  REVIEWER: "Checking quality, grounding, and score",
+  HUMAN_APPROVAL: "Waiting for you in the yellow approval bar",
+  GUARDRAILS: "Safety checks on your question",
+  CACHE: "Checking for a recent similar answer",
+  EVAL: "Scoring answer quality",
+  OUTPUT_CHECK: "Final checks before showing results",
+  HITL_RESUME: "Applying your approve/reject decision",
+};
 
 function apiKey() {
   return document.getElementById("apiKey").value.trim();
@@ -188,28 +204,94 @@ function appendActivityForRun(runId, message, dedupeKey) {
   appendActivity(message, `_run_${runId}_${key}`);
 }
 
+function setCockpitModeBadge() {
+  const el = document.getElementById("cockpitModeBadge");
+  if (!el) return;
+  if (currentPanel === "workflow" && wfWizard.workflowId) {
+    el.textContent = `Workflow #${wfWizard.workflowId}`;
+  } else if (currentPanel === "workflow") {
+    el.textContent = "Tracked workflow";
+  } else {
+    el.textContent = "Quick run";
+  }
+}
+
+function setPipeStepHint(phaseKey) {
+  const el = document.getElementById("pipeStepHint");
+  if (!el) return;
+  const hint = PIPE_STEP_HINTS[phaseKey];
+  if (cockpitLifecycle !== "running" || !hint) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = hint;
+}
+
+function setCockpitLiveLine(text) {
+  if (cockpitLifecycle !== "running") return;
+  const banner = document.getElementById("runBanner");
+  const liveEl = document.getElementById("agentLiveLabel");
+  if (banner) banner.hidden = false;
+  if (liveEl && text) liveEl.textContent = text;
+}
+
+function markAgentsTerminalComplete() {
+  document.querySelectorAll("#globalAgentTrack .agent").forEach((el) => {
+    el.classList.remove("live");
+    el.classList.add("done");
+  });
+  document.querySelectorAll(".pipeline-map .node").forEach((node) => {
+    node.classList.remove("live-pipe");
+    node.classList.add("done-pipe");
+  });
+}
+
+function setCockpitTerminal({ pillMode, pillText, runId, metaText, phaseKey, allDone }) {
+  cockpitLifecycle = "terminal";
+  const banner = document.getElementById("runBanner");
+  if (banner) banner.hidden = true;
+  const liveEl = document.getElementById("agentLiveLabel");
+  if (liveEl) liveEl.textContent = "";
+  setPipeStepHint(null);
+  setRunStatusPill(pillMode, pillText);
+  updateRunMeta(runId, metaText);
+  if (allDone) {
+    markAgentsTerminalComplete();
+  } else if (phaseKey) {
+    highlightAgentPhase(phaseKey, { updateLive: false });
+  }
+}
+
 function applyRunStreamEvent(data) {
   if (!data) return;
   const runId = data.runId;
+  if (data.terminalKind) {
+    const modes = { complete: "ok", awaiting_approval: "warn", failed: "err" };
+    setCockpitTerminal({
+      pillMode: modes[data.terminalKind] || "idle",
+      pillText: data.message || data.terminalKind,
+      runId: runId || activeRunIdForPanel(),
+      metaText: data.message || "Finished",
+      allDone: data.terminalKind === "complete",
+      phaseKey: data.terminalKind === "awaiting_approval" ? "HUMAN_APPROVAL" : null,
+    });
+    appendActivityForRun(runId, data.message || data.terminalKind, `${runId}:terminal:${data.terminalKind}`);
+    return;
+  }
+  if (cockpitLifecycle !== "running") return;
   if (data.phase) {
     const label = activityLabelForPhase(data.phase, data.phaseLabel);
-    highlightAgentPhase(data.phase);
-    const liveEl = document.getElementById("agentLiveLabel");
-    if (liveEl) liveEl.textContent = label;
+    highlightAgentPhase(data.phase, { liveText: label });
     updateRunMeta(runId || wizard.activeRunId || wfWizard.activeRunId, label);
     appendActivityForRun(runId, label, `${runId}:phase:${data.phase}`);
   }
   if (data.graphNode) {
     const mapped = GRAPH_NODE_PHASE[data.graphNode];
-    if (mapped) highlightAgentPhase(mapped);
+    if (mapped) highlightAgentPhase(mapped, { liveText: activityLabelForGraphNode(data.graphNode) });
     const label = activityLabelForGraphNode(data.graphNode);
-    const liveEl = document.getElementById("agentLiveLabel");
-    if (liveEl) liveEl.textContent = label;
     appendActivityForRun(runId, label, `${runId}:node:${data.graphNode}`);
-  }
-  if (data.terminalKind) {
-    endRunUi(data.terminalKind, data.message || data.terminalKind);
-    appendActivityForRun(runId, data.message || data.terminalKind, `${runId}:terminal:${data.terminalKind}`);
   }
 }
 
@@ -236,27 +318,36 @@ function highlightPipelineMap(phaseKey) {
 }
 
 function beginRunUi(runId, label) {
+  cockpitLifecycle = "running";
   initRunCockpit();
   showRunCockpit(true);
+  setCockpitModeBadge();
   setRunStatusPill("live", "Running");
   updateRunMeta(runId, label || "Starting…");
-  const banner = document.getElementById("runBanner");
-  if (banner) banner.hidden = false;
+  setCockpitLiveLine(label || "Starting…");
+  setPipeStepHint("GUARDRAILS");
   appendActivityForRun(runId, `Run ${runId} started`, `${runId}:started`);
   appendActivityForRun(runId, "Checking guardrails", `${runId}:phase:GUARDRAILS`);
 }
 
 function endRunUi(kind, message) {
   const modes = { complete: "ok", awaiting_approval: "warn", failed: "err" };
-  setRunStatusPill(modes[kind] || "idle", message || (kind === "complete" ? "Finished" : kind));
-  const banner = document.getElementById("runBanner");
-  if (banner) banner.hidden = true;
-  appendActivity(message || kind);
+  setCockpitTerminal({
+    pillMode: modes[kind] || "idle",
+    pillText: message || (kind === "complete" ? "Finished" : kind),
+    runId: activeRunIdForPanel(),
+    metaText: message || "Finished",
+    allDone: kind === "complete",
+    phaseKey: kind === "awaiting_approval" ? "HUMAN_APPROVAL" : null,
+  });
+  if (message) appendActivity(message);
 }
 
 function showIdleCockpit(hint) {
+  cockpitLifecycle = "idle";
   initRunCockpit();
   showRunCockpit(true);
+  setCockpitModeBadge();
   const banner = document.getElementById("runBanner");
   if (banner) banner.hidden = true;
   highlightAgentPhase("STARTING");
@@ -268,10 +359,12 @@ function showIdleCockpit(hint) {
 }
 
 function clearRunBannerAndAgents() {
+  cockpitLifecycle = "idle";
   const banner = document.getElementById("runBanner");
   if (banner) banner.hidden = true;
-  highlightAgentPhase("STARTING");
+  highlightAgentPhase("STARTING", { updateLive: false });
   highlightPipelineMap(null);
+  setPipeStepHint(null);
   const liveEl = document.getElementById("agentLiveLabel");
   if (liveEl) liveEl.textContent = "";
   setRunStatusPill("idle", "Idle");
@@ -283,22 +376,35 @@ function clearRunBannerAndAgents() {
 
 function finishRunCockpit(result, runId) {
   showRunCockpit(true);
-  const banner = document.getElementById("runBanner");
-  if (banner) banner.hidden = true;
+  setCockpitModeBadge();
   const st = result?.status;
   if (st === "AWAITING_APPROVAL") {
-    highlightAgentPhase("HUMAN_APPROVAL");
-    endRunUi("awaiting_approval", "Waiting for human approval");
-    updateRunMeta(runId, "Human approval");
+    setCockpitTerminal({
+      pillMode: "warn",
+      pillText: "Needs your approval",
+      runId,
+      metaText: "Waiting for you",
+      phaseKey: "HUMAN_APPROVAL",
+    });
   } else if (st === "COMPLETED" || st === "CACHED") {
-    highlightAgentPhase("OUTPUT_CHECK");
-    endRunUi("complete", RESULT_STATUS_UI[st]?.text || st || "Finished");
-    updateRunMeta(runId, "Complete");
+    setCockpitTerminal({
+      pillMode: "ok",
+      pillText: RESULT_STATUS_UI[st]?.text || "Complete",
+      runId,
+      metaText: "Complete",
+      allDone: true,
+    });
   } else if (st) {
-    highlightAgentPhase("REVIEWER");
     const ui = RESULT_STATUS_UI[st];
-    endRunUi(st === "NO_DATA" || st === "BLOCKED" || st === "MODERATED" ? "failed" : "complete", ui?.text || st);
-    updateRunMeta(runId, ui?.text || st);
+    const failed = st === "NO_DATA" || st === "BLOCKED" || st === "MODERATED";
+    setCockpitTerminal({
+      pillMode: failed ? "err" : "warn",
+      pillText: ui?.text || st,
+      runId,
+      metaText: ui?.text || st,
+      allDone: !failed && st === "PARTIAL",
+      phaseKey: failed ? "REVIEWER" : null,
+    });
   }
 }
 
@@ -308,6 +414,25 @@ function hideHitlPanel() {
   if (panel) panel.hidden = true;
 }
 
+function parseReviewMetrics(reviewJson) {
+  if (!reviewJson || typeof reviewJson !== "string") return null;
+  try {
+    const o = JSON.parse(reviewJson);
+    const score = o.overallScore ?? o.overall_score ?? o.score;
+    const verdict = o.verdict || o.decision;
+    return { score, verdict };
+  } catch {
+    return null;
+  }
+}
+
+function setHitlBusy(busy) {
+  const line = document.getElementById("hitlBusyLine");
+  const panel = document.getElementById("hitlPanel");
+  if (line) line.hidden = !busy;
+  if (panel) panel.classList.toggle("hitl-busy-state", busy);
+}
+
 function updateHitlPanel(data) {
   const panel = document.getElementById("hitlPanel");
   if (!panel) return;
@@ -315,13 +440,35 @@ function updateHitlPanel(data) {
   hitlApprovalPipelineId = id || null;
   if (!id) {
     panel.hidden = true;
+    setHitlBusy(false);
     return;
   }
   panel.hidden = false;
-  highlightAgentPhase("HUMAN_APPROVAL");
-  setRunStatusPill("warn", "Approval needed");
+  setHitlBusy(false);
+  if (cockpitLifecycle !== "running") {
+    highlightAgentPhase("HUMAN_APPROVAL", { updateLive: false });
+    setRunStatusPill("warn", "Needs your approval");
+  }
   const idEl = document.getElementById("hitlPipelineId");
   if (idEl) idEl.textContent = id;
+  const excerpt = document.getElementById("hitlExcerpt");
+  const report = data.report || data.researchBrief || "";
+  if (excerpt) {
+    excerpt.textContent = report.length > 600 ? `${report.slice(0, 600)}…` : (report || "—");
+  }
+  const scoreLine = document.getElementById("hitlScoreLine");
+  const evalScore = data.evalScores?.overallScore;
+  const review = parseReviewMetrics(data.review);
+  const score = review?.score ?? evalScore;
+  if (scoreLine) {
+    if (score != null && !Number.isNaN(Number(score))) {
+      scoreLine.hidden = false;
+      scoreLine.textContent = `Reviewer overall score: ${Number(score).toFixed(1)} / 10`
+        + (review?.verdict ? ` · ${review.verdict}` : "");
+    } else {
+      scoreLine.hidden = true;
+    }
+  }
   const stepTitle = document.querySelector("[data-wf-panel='3'] h2, [data-wizard-panel='3'] h2");
   if (stepTitle) stepTitle.textContent = "Step 3 — Human approval required";
 }
@@ -332,19 +479,18 @@ function activeRunIdForPanel() {
 
 function startHitlContinuationUi(approved) {
   const runId = activeRunIdForPanel();
+  cockpitLifecycle = "running";
+  setHitlBusy(true);
   showRunCockpit(true);
   setRunStatusPill("live", "Running");
-  const banner = document.getElementById("runBanner");
-  if (banner) banner.hidden = false;
-  const liveEl = document.getElementById("agentLiveLabel");
   if (approved) {
     appendActivityForRun(runId, "Approved — finalizing report", `${runId}:hitl:approve`);
-    if (liveEl) liveEl.textContent = "Finalizing…";
-    highlightAgentPhase("OUTPUT_CHECK");
+    highlightAgentPhase("OUTPUT_CHECK", { liveText: "Finalizing report…" });
+    setPipeStepHint("OUTPUT_CHECK");
   } else {
     appendActivityForRun(runId, "Rejected — corrective RAG, then writer & reviewer", `${runId}:hitl:reject`);
-    if (liveEl) liveEl.textContent = "Corrective RAG · re-retrieving knowledge";
-    highlightAgentPhase("RAG_CORRECT");
+    highlightAgentPhase("RAG_CORRECT", { liveText: "Corrective RAG · re-retrieving knowledge" });
+    setPipeStepHint("RAG_CORRECT");
   }
   if (runId) {
     updateRunMeta(runId, approved ? "Finalizing" : "Corrective RAG");
@@ -408,6 +554,7 @@ async function submitHitlDecision(pipelineId, approved, extraSummaryLines = [], 
       : "Step 3 — Results";
   }
   if (workflowId) await loadWorkflowAudit(workflowId);
+  setHitlBusy(false);
   const effectiveRunId = res.runId || runId;
   finishRunCockpit(merged, effectiveRunId);
   if (pipelineStatus === "AWAITING_APPROVAL") {
@@ -457,6 +604,7 @@ async function runHitlDecision(approved) {
       hitlExtraSummaryLines(),
       hitlWorkflowId());
   } catch (err) {
+    setHitlBusy(false);
     toast(err.message, true);
   } finally {
     if (approveBtn) approveBtn.disabled = false;
@@ -526,10 +674,13 @@ function setWizardStep(n) {
   if (nextBtn) nextBtn.disabled = !wizard.uploadOk;
 }
 
-function highlightAgentPhase(phaseKey) {
+function highlightAgentPhase(phaseKey, opts = {}) {
+  const updateLive = opts.updateLive !== false;
   const order = agentPhases.map((p) => p.key);
   let idx = order.indexOf(phaseKey);
-  if (phaseKey === "OUTPUT_CHECK") idx = order.indexOf("REVIEWER") + 1;
+  if (phaseKey === "OUTPUT_CHECK" || phaseKey === "DONE") {
+    idx = order.length;
+  }
   if (phaseKey === "STARTING") idx = -1;
   document.querySelectorAll("#globalAgentTrack .agent, .agent-track .agent").forEach((el, i) => {
     el.classList.remove("live", "done");
@@ -540,11 +691,13 @@ function highlightAgentPhase(phaseKey) {
     if (key === phaseKey) el.classList.add("live");
   });
   highlightPipelineMap(phaseKey);
-  const liveEl = document.getElementById("agentLiveLabel");
-  if (liveEl) {
-    const row = agentPhases.find((p) => p.key === phaseKey);
-    liveEl.textContent = row ? `Now: ${row.label}` : "Working…";
-  }
+  setPipeStepHint(cockpitLifecycle === "running" ? phaseKey : null);
+  if (!updateLive) return;
+  const label = opts.liveText
+    || (agentPhases.find((p) => p.key === phaseKey)?.label
+      ? `Now: ${agentPhases.find((p) => p.key === phaseKey).label}`
+      : activityLabelForPhase(phaseKey, null));
+  setCockpitLiveLine(label || "Running…");
 }
 
 function sourceLabel(meta) {
@@ -553,6 +706,123 @@ function sourceLabel(meta) {
     return "Semantic cache (not a fresh pipeline run)";
   }
   return "Knowledge base (pgvector) + multi-agent pipeline";
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/** Lightweight markdown for operator report view (headings, lists, bold, code). */
+function renderSimpleMarkdown(text) {
+  if (!text) return "<p>—</p>";
+  const lines = text.split("\n");
+  let html = "";
+  let inList = false;
+  const flushList = () => {
+    if (inList) {
+      html += "</ul>";
+      inList = false;
+    }
+  };
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (/^#{1,3}\s+/.test(line)) {
+      flushList();
+      const level = line.match(/^#+/)[0].length;
+      const inner = escapeHtml(line.replace(/^#+\s+/, ""));
+      html += `<h${level}>${inner}</h${level}>`;
+      continue;
+    }
+    if (/^[-*]\s+/.test(line)) {
+      if (!inList) {
+        html += "<ul>";
+        inList = true;
+      }
+      html += `<li>${formatInlineMarkdown(escapeHtml(line.replace(/^[-*]\s+/, "")))}</li>`;
+      continue;
+    }
+    flushList();
+    if (!line.trim()) {
+      html += "";
+      continue;
+    }
+    html += `<p>${formatInlineMarkdown(escapeHtml(line))}</p>`;
+  }
+  flushList();
+  return html || `<p>${formatInlineMarkdown(escapeHtml(text))}</p>`;
+}
+
+function formatInlineMarkdown(escaped) {
+  return escaped
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+
+function resultActionHintsHtml(status) {
+  const hints = {
+    NO_DATA: [
+      "Rephrase the question to match wording in your uploaded documents.",
+      "Upload more material in step 1, then run again with Fresh run enabled.",
+      "Check the Research brief tab — the Researcher may still have partial notes.",
+    ],
+    CACHED: [
+      "This answer came from semantic cache, not a fresh pipeline run.",
+      "Enable Fresh run (skip cache) after new uploads.",
+    ],
+    AWAITING_APPROVAL: [
+      "Use the yellow approval bar above to approve or reject the draft.",
+      "Reject runs corrective RAG and may ask for your approval again.",
+    ],
+    PARTIAL: [
+      "Review the report and reviewer JSON before sharing externally.",
+    ],
+    BLOCKED: ["Edit the question to remove blocked content and try again."],
+    MODERATED: ["The draft was flagged — adjust sources or question and re-run."],
+  };
+  const list = hints[status];
+  if (!list) return "";
+  return `<strong>Suggested next steps</strong><ul>${list.map((l) => `<li>${l}</li>`).join("")}</ul>`;
+}
+
+function buildSourceCardHtml(data) {
+  const m = data.metadata || {};
+  const parts = [];
+  if (wizard.uploadInfo) {
+    const u = wizard.uploadInfo;
+    parts.push(`Knowledge: <strong>${escapeHtml(u.indexedSource)}</strong> (${u.chunks} chunks)`);
+  }
+  parts.push(`Answer via: ${escapeHtml(sourceLabel(m))}`);
+  if (m.modelUsed) parts.push(`Model: ${escapeHtml(m.modelUsed)}`);
+  if (m.durationMs != null) parts.push(`Pipeline time: ${m.durationMs} ms`);
+  if (m.agentCalls != null) parts.push(`Agent calls: ${m.agentCalls}`);
+  return parts.join(" · ");
+}
+
+function resultStep3CardHtml({ auditTab }) {
+  const auditBtn = auditTab
+    ? `<button type="button" class="tab-btn" data-tab="audit">DB audit</button>`
+    : "";
+  return `
+      <div id="resultStatusBanner" class="result-status status-pill idle" hidden>—</div>
+      <p class="hint">Read the report below. Other tabs show research notes, reviewer feedback, and technical summary.</p>
+      <div class="stats" id="summaryStats"></div>
+      <div id="resultSourceCard" class="source-card"></div>
+      <div id="resultActionHints" class="action-hints" hidden></div>
+      <div class="result-tabs">
+        <button type="button" class="tab-btn active" data-tab="report">Report</button>
+        <button type="button" class="tab-btn" data-tab="brief">Research brief</button>
+        <button type="button" class="tab-btn" data-tab="review">Review</button>
+        <button type="button" class="tab-btn" data-tab="info">Run summary</button>
+        ${auditBtn}
+      </div>
+      <div class="report-md out" id="resultReport" data-result-pane="report"></div>
+      <pre class="out" id="resultBrief" data-result-pane="brief" hidden></pre>
+      <pre class="out" id="resultReview" data-result-pane="review" hidden></pre>
+      <pre class="out" id="resultMeta" data-result-pane="info" hidden></pre>`;
 }
 
 function formatSummary(data, extraLines = []) {
@@ -593,14 +863,38 @@ function renderResultPanels(data, extraSummaryLines = []) {
   } else if (statusBanner) {
     statusBanner.hidden = true;
   }
-  document.getElementById("summaryStats").innerHTML = buildStatsHtml(data);
+  const stats = document.getElementById("summaryStats");
+  if (stats) stats.innerHTML = buildStatsHtml(data);
+  const sourceCard = document.getElementById("resultSourceCard");
+  if (sourceCard) sourceCard.innerHTML = buildSourceCardHtml(data);
+  const hintsEl = document.getElementById("resultActionHints");
+  if (hintsEl) {
+    const h = resultActionHintsHtml(data?.status);
+    if (h) {
+      hintsEl.hidden = false;
+      hintsEl.innerHTML = h;
+    } else {
+      hintsEl.hidden = true;
+      hintsEl.innerHTML = "";
+    }
+  }
   const reportText = data.report
     || (data.researchBrief && data.status !== "COMPLETED" ? data.researchBrief : null)
     || "(no report — try Research brief tab or re-run with Fresh run checked)";
-  document.getElementById("resultReport").textContent = reportText;
-  document.getElementById("resultBrief").textContent = data.researchBrief || data.report || "—";
-  document.getElementById("resultReview").textContent = data.review || "—";
-  document.getElementById("resultMeta").textContent = formatSummary(data, extraSummaryLines);
+  const reportEl = document.getElementById("resultReport");
+  if (reportEl) {
+    if (reportText.startsWith("(")) {
+      reportEl.textContent = reportText;
+    } else {
+      reportEl.innerHTML = renderSimpleMarkdown(reportText);
+    }
+  }
+  const briefEl = document.getElementById("resultBrief");
+  if (briefEl) briefEl.textContent = data.researchBrief || data.report || "—";
+  const reviewEl = document.getElementById("resultReview");
+  if (reviewEl) reviewEl.textContent = data.review || "—";
+  const metaEl = document.getElementById("resultMeta");
+  if (metaEl) metaEl.textContent = formatSummary(data, extraSummaryLines);
   updateHitlPanel(data);
 }
 
@@ -740,6 +1034,40 @@ async function loadWorkflowAudit(workflowId) {
   }
 }
 
+function mountGetStarted() {
+  currentPanel = "start";
+  document.getElementById("pageTitle").textContent = "Get started";
+  const sub = document.getElementById("pageSubtitle");
+  if (sub) sub.textContent = "Choose quick Q&A or a tracked workflow";
+  stopPolling();
+  stopWfPolling();
+  clearRunBannerAndAgents();
+  document.getElementById("panels").innerHTML = `
+    <div class="card">
+      <h2>What do you want to do?</h2>
+      <p class="hint">Both paths use the same knowledge base and agent pipeline. The difference is whether you need a durable workflow ID and audit trail.</p>
+      <div class="landing-choices">
+        <div class="landing-card">
+          <h3>Ask a question</h3>
+          <p>Upload a document, ask a question, get a report. Best for quick research and demos.</p>
+          <button type="button" class="btn" id="landGoFlow">Open quick run →</button>
+        </div>
+        <div class="landing-card">
+          <h3>Tracked workflow</h3>
+          <p>Same pipeline with Postgres audit, resume from checkpoint, and graph-state chat.</p>
+          <button type="button" class="btn secondary" id="landGoWf">Open workflow →</button>
+        </div>
+      </div>
+      <p style="margin-top:1rem"><a href="/help.html" class="link-muted">Read the operator guide</a></p>
+    </div>`;
+  document.getElementById("landGoFlow").onclick = () => {
+    document.querySelector('#nav button[data-panel="flow"]')?.click();
+  };
+  document.getElementById("landGoWf").onclick = () => {
+    document.querySelector('#nav button[data-panel="workflow"]')?.click();
+  };
+}
+
 function mountFlow() {
   currentPanel = "flow";
   document.getElementById("pageTitle").textContent = "Research flow";
@@ -758,7 +1086,7 @@ function mountFlow() {
     </nav>
 
     <div class="card" data-wizard-panel="1">
-      <h2>Step 1 — Add documents to the knowledge base</h2>
+      <h2>Step 1 — Add knowledge</h2>
       <ol class="instr">
         <li>Choose a PDF, DOCX, or TXT file from your machine.</li>
         <li>Click <strong>Upload</strong> and wait for confirmation (chunks are stored in pgvector).</li>
@@ -792,19 +1120,7 @@ function mountFlow() {
 
     <div class="card" data-wizard-panel="3" hidden>
       <h2>Step 3 — Results</h2>
-      <div id="resultStatusBanner" class="result-status status-pill idle" hidden>—</div>
-      <p class="hint">Report and agent outputs from this run. Use tabs for brief, reviewer JSON, and run summary.</p>
-      <div class="stats" id="summaryStats"></div>
-      <div class="result-tabs">
-        <button type="button" class="tab-btn active" data-tab="report">Report</button>
-        <button type="button" class="tab-btn" data-tab="brief">Research brief</button>
-        <button type="button" class="tab-btn" data-tab="review">Review</button>
-        <button type="button" class="tab-btn" data-tab="info">Run summary</button>
-      </div>
-      <pre class="out" id="resultReport" data-result-pane="report"></pre>
-      <pre class="out" id="resultBrief" data-result-pane="brief" hidden></pre>
-      <pre class="out" id="resultReview" data-result-pane="review" hidden></pre>
-      <pre class="out" id="resultMeta" data-result-pane="info" hidden></pre>
+      ${resultStep3CardHtml({ auditTab: false })}
       <button class="btn secondary" id="wizardRestart" style="margin-top:1rem">Start new question</button>
     </div>
   `;
@@ -986,20 +1302,8 @@ function mountWorkflow() {
 
     <div class="card" data-wf-panel="3" hidden>
       <h2>Step 3 — Results &amp; database audit</h2>
-      <div id="resultStatusBanner" class="result-status status-pill idle" hidden>—</div>
-      <p class="hint">Workflow <strong id="wfIdLabel">—</strong> — report, audit trail, and graph-state chat below.</p>
-      <div class="stats" id="summaryStats"></div>
-      <div class="result-tabs">
-        <button type="button" class="tab-btn active" data-tab="report">Report</button>
-        <button type="button" class="tab-btn" data-tab="brief">Research brief</button>
-        <button type="button" class="tab-btn" data-tab="review">Review</button>
-        <button type="button" class="tab-btn" data-tab="info">Run summary</button>
-        <button type="button" class="tab-btn" data-tab="audit">DB audit</button>
-      </div>
-      <pre class="out" id="resultReport" data-result-pane="report"></pre>
-      <pre class="out" id="resultBrief" data-result-pane="brief" hidden></pre>
-      <pre class="out" id="resultReview" data-result-pane="review" hidden></pre>
-      <pre class="out" id="resultMeta" data-result-pane="info" hidden></pre>
+      <p class="hint">Workflow <strong id="wfIdLabel">—</strong></p>
+      ${resultStep3CardHtml({ auditTab: true })}
       <pre class="out" id="wfAuditOut" data-result-pane="audit" hidden>—</pre>
       <details class="fold" style="margin-top:1rem">
         <summary>Chat about this workflow (graph state)</summary>
@@ -1063,8 +1367,9 @@ function bindWorkflow() {
   });
 
   async function beginPoll(workflowId, runId) {
-    wfWizard.workflowId = workflowId;
-    document.getElementById("wfWorkflowId").value = workflowId;
+      wfWizard.workflowId = workflowId;
+      setCockpitModeBadge();
+      document.getElementById("wfWorkflowId").value = workflowId;
     const onDone = async (status) => {
       if (wfWizard.activeRunId !== runId) return;
       stopWfPolling();
@@ -1149,7 +1454,7 @@ function bindWorkflow() {
       const data = await api(`/api/workflow/${id}`);
       const state = data.workflow?.currentState;
       if (state === "PENDING_APPROVAL") {
-        hint.textContent = "Waiting for human approval — open Step 3 (Results) for this workflow or use GET /api/approvals.";
+        hint.textContent = "Waiting for your approval — open Step 3 (Results) and use the yellow bar above.";
         resumeBtn.disabled = true;
       } else if (state === "COMPLETED") {
         hint.textContent = "This workflow already finished — Start workflow creates a new ID. Resume is only for interrupted runs.";
@@ -1196,8 +1501,9 @@ function initNav() {
   const nav = document.getElementById("nav");
   nav.innerHTML = "";
   [
-    { id: "flow", label: "Research flow", sub: "Quick KB Q&A", mount: mountFlow },
-    { id: "workflow", label: "Workflow", sub: "Audit · HITL · chat", mount: mountWorkflow },
+    { id: "start", label: "Get started", sub: "Pick your path", mount: mountGetStarted },
+    { id: "flow", label: "Ask a question", sub: "Quick KB Q&A", mount: mountFlow },
+    { id: "workflow", label: "Tracked workflow", sub: "Audit · resume · chat", mount: mountWorkflow },
   ].forEach((item, i) => {
     const btn = document.createElement("button");
     btn.innerHTML = `${item.label}<span class="nav-sub">${item.sub}</span>`;
@@ -1228,6 +1534,16 @@ async function checkHealth() {
   }
 }
 
+async function loadUiHints() {
+  try {
+    const hints = await api("/api/app/ui-hints");
+    const banner = document.getElementById("devHitlBanner");
+    if (banner && hints.forceHitlPause) banner.hidden = false;
+  } catch {
+    /* optional endpoint */
+  }
+}
+
 document.getElementById("apiKey").value = localStorage.getItem(STORAGE_KEY) || "";
 document.getElementById("apiKey").addEventListener("change", (e) => {
   localStorage.setItem(STORAGE_KEY, e.target.value);
@@ -1235,5 +1551,6 @@ document.getElementById("apiKey").addEventListener("change", (e) => {
 
 wireHitlButtons();
 initNav();
-mountFlow();
+mountGetStarted();
 checkHealth();
+loadUiHints();
