@@ -5,8 +5,14 @@ public interface OrchestratorService {
 	OrchestratorResult execute(String question);
 
 	default OrchestratorResult execute(String question, String runId) {
-		return execute(question);
+		return execute(question, runId, null, false);
 	}
+
+	/**
+	 * @param graphThreadId when set, checkpoints are stored under this thread (e.g. workflow id)
+	 * @param resumeGraph when true and a pending checkpoint exists, continue from the last node
+	 */
+	OrchestratorResult execute(String question, String runId, String graphThreadId, boolean resumeGraph);
 
 	record OrchestratorResult(
 			String status,

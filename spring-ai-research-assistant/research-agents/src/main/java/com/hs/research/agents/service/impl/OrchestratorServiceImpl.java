@@ -7,12 +7,14 @@ import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphInput;
 import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.RunnableConfig;
+import org.bsc.langgraph4j.state.StateSnapshot;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import com.hs.research.agents.graph.ResearchPipelineGraphFactory;
 import com.hs.research.agents.graph.ResearchPipelineState;
-import com.hs.research.common.observability.CostTracker;
 import com.hs.research.agents.service.OrchestratorService;
+import com.hs.research.common.observability.CostTracker;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,34 +29,40 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 
 	@Override
 	public OrchestratorResult execute(String question) {
-		return execute(question, null);
+		return execute(question, null, null, false);
 	}
 
 	@Override
-	public OrchestratorResult execute(String question, String runId) {
+	public OrchestratorResult execute(String question, String runId, String graphThreadId, boolean resumeGraph) {
 		String traceId = costTracker.startTrace("research-pipeline");
 		long startTime = System.currentTimeMillis();
+		boolean resumed = false;
 
 		log.info("=== LangGraph4j Orchestrator START: '{}' ===", question);
 
 		try {
 			CompiledGraph<ResearchPipelineState> graph = graphFactory.compiledGraph();
-			Map<String, Object> inputs = new HashMap<>();
-			inputs.put(ResearchPipelineState.QUESTION, question);
-			inputs.put(ResearchPipelineState.REVISION_CYCLES, 0);
-			inputs.put(ResearchPipelineState.TOTAL_AGENT_CALLS, 0);
-			inputs.put(ResearchPipelineState.STARTED_AT_MS, startTime);
-			if (runId != null && !runId.isBlank()) {
-				inputs.put(ResearchPipelineState.RUN_ID, runId);
+			RunnableConfig config = runnableConfig(graphThreadId);
+			GraphInput input = GraphInput.args(newRunInputs(question, runId, startTime));
+
+			if (resumeGraph && StringUtils.hasText(graphThreadId)) {
+				StateSnapshot<ResearchPipelineState> snapshot = graph.getState(config);
+				if (hasPendingWork(snapshot)) {
+					resumed = true;
+					input = resumeInput(runId);
+					log.info("Resuming LangGraph thread {} (next nodes: {})",
+							graphThreadId, snapshot.next());
+				}
 			}
 
 			ResearchPipelineState finalState = graph
-					.invoke(GraphInput.args(inputs), RunnableConfig.empty())
+					.invoke(input, config)
 					.orElseThrow(() -> new IllegalStateException("LangGraph returned empty state"));
 
 			long duration = System.currentTimeMillis() - startTime;
-			log.info("=== LangGraph4j Orchestrator END: status={}, agents={}, revisions={}, duration={}ms ===",
-					finalState.status(), finalState.totalAgentCalls(), finalState.revisionCycles(), duration);
+			log.info(
+					"=== LangGraph4j Orchestrator END: resumed={}, status={}, agents={}, revisions={}, duration={}ms ===",
+					resumed, finalState.status(), finalState.totalAgentCalls(), finalState.revisionCycles(), duration);
 
 			return toOrchestratorResult(finalState, duration);
 		} catch (GraphStateException e) {
@@ -62,6 +70,36 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 		} finally {
 			costTracker.endTrace(traceId);
 		}
+	}
+
+	private static boolean hasPendingWork(StateSnapshot<ResearchPipelineState> snapshot) {
+		return snapshot != null && snapshot.next() != null && !snapshot.next().isEmpty();
+	}
+
+	private static RunnableConfig runnableConfig(String graphThreadId) {
+		if (!StringUtils.hasText(graphThreadId)) {
+			return RunnableConfig.empty();
+		}
+		return RunnableConfig.builder().threadId(graphThreadId).build();
+	}
+
+	private static GraphInput resumeInput(String runId) {
+		if (runId != null && !runId.isBlank()) {
+			return GraphInput.resume(Map.of(ResearchPipelineState.RUN_ID, runId));
+		}
+		return GraphInput.resume();
+	}
+
+	private static Map<String, Object> newRunInputs(String question, String runId, long startTime) {
+		Map<String, Object> inputs = new HashMap<>();
+		inputs.put(ResearchPipelineState.QUESTION, question);
+		inputs.put(ResearchPipelineState.REVISION_CYCLES, 0);
+		inputs.put(ResearchPipelineState.TOTAL_AGENT_CALLS, 0);
+		inputs.put(ResearchPipelineState.STARTED_AT_MS, startTime);
+		if (runId != null && !runId.isBlank()) {
+			inputs.put(ResearchPipelineState.RUN_ID, runId);
+		}
+		return inputs;
 	}
 
 	private OrchestratorResult toOrchestratorResult(ResearchPipelineState state, long durationMs) {

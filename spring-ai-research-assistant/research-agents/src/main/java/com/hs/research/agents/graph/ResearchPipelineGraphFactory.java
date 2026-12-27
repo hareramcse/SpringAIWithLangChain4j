@@ -8,9 +8,11 @@ import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.bsc.langgraph4j.CompileConfig;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.StateGraph;
+import org.bsc.langgraph4j.checkpoint.BaseCheckpointSaver;
 import org.springframework.stereotype.Component;
 
 import com.hs.research.agents.agent.HumanApprovalGate;
@@ -48,6 +50,7 @@ public class ResearchPipelineGraphFactory {
 	private final ReviewerAgent reviewerAgent;
 	private final HumanApprovalGate approvalGate;
 	private final PipelineProgressCallback progress;
+	private final BaseCheckpointSaver checkpointSaver;
 
 	private volatile CompiledGraph<ResearchPipelineState> compiledGraph;
 
@@ -56,12 +59,14 @@ public class ResearchPipelineGraphFactory {
 			WriterAgent writerAgent,
 			ReviewerAgent reviewerAgent,
 			HumanApprovalGate approvalGate,
-			@Autowired(required = false) PipelineProgressCallback progress) {
+			@Autowired(required = false) PipelineProgressCallback progress,
+			@Autowired(required = false) BaseCheckpointSaver checkpointSaver) {
 		this.researcherAgent = researcherAgent;
 		this.writerAgent = writerAgent;
 		this.reviewerAgent = reviewerAgent;
 		this.approvalGate = approvalGate;
 		this.progress = progress != null ? progress : PipelineProgressCallback.NOOP;
+		this.checkpointSaver = checkpointSaver;
 	}
 
 	public CompiledGraph<ResearchPipelineState> compiledGraph() throws GraphStateException {
@@ -70,7 +75,11 @@ public class ResearchPipelineGraphFactory {
 			synchronized (this) {
 				graph = compiledGraph;
 				if (graph == null) {
-					compiledGraph = graph = buildGraph().compile();
+					CompileConfig.Builder compile = CompileConfig.builder();
+					if (checkpointSaver != null) {
+						compile.checkpointSaver(checkpointSaver);
+					}
+					compiledGraph = graph = buildGraph().compile(compile.build());
 				}
 			}
 		}

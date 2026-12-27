@@ -53,7 +53,9 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 			boolean skipCache,
 			String uploadedFilename,
 			Integer chunksIngested,
-			String runId) {
+			String runId,
+			String graphThreadId,
+			boolean resumeGraph) {
 		log.info("Research execution for: '{}'", question);
 		UsageSnapshot usageBefore = costTracker.snapshot();
 		notify(runId, "GUARDRAILS");
@@ -65,8 +67,8 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 		}
 		String safeQuestion = guardrailResult.processedInput();
 
-		boolean useSemanticCache = semanticCacheEnabled;
-		if (useSemanticCache && !skipCache) {
+		boolean useSemanticCache = semanticCacheEnabled && !skipCache && !resumeGraph;
+		if (useSemanticCache) {
 			notify(runId, "CACHE");
 			Optional<CachedResearchPayload> cached = cacheService.lookup(safeQuestion);
 			if (cached.isPresent()) {
@@ -93,7 +95,8 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 		double complexity = modelRouter.scoreComplexity(safeQuestion);
 		log.info("Model routed: {} (complexity: {})", selectedModel, String.format("%.2f", complexity));
 
-		OrchestratorResult result = orchestratorService.execute(safeQuestion, runId);
+		OrchestratorResult result = orchestratorService.execute(
+				safeQuestion, runId, graphThreadId, resumeGraph);
 
 		if (result.report() != null) {
 			notify(runId, "OUTPUT_CHECK");

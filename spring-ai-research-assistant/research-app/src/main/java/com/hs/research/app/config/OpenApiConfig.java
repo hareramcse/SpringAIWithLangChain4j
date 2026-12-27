@@ -24,7 +24,7 @@ public class OpenApiConfig {
 
 								Primary flow: POST /api/research (JSON) or POST /api/research/with-document (multipart file + optional question).
 
-								Workflow: POST /api/workflow/start uses the same graph with JPA audit; resume re-runs the pipeline (not LangGraph checkpoints).
+								Workflow: checkpoints in PostgreSQL (langgraph4j); resume-run continues from the last graph node when a pending checkpoint exists.
 
 								Evaluation: POST /api/eval/run (Dokimos RAG quality on a single question).
 

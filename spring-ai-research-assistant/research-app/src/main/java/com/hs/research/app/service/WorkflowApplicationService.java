@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hs.research.agents.graph.GraphThreadIds;
 import com.hs.research.common.dto.ResearchResponse;
 import com.hs.research.common.dto.WorkflowRunAccepted;
 import com.hs.research.workflow.workflow.WorkflowAuditEntry;
@@ -60,7 +61,7 @@ public class WorkflowApplicationService {
 
 		researchRunExecutor.execute(() -> {
 			try {
-				executePipeline(workflowId, question, skipCache, runId);
+				executePipeline(workflowId, question, skipCache, runId, false);
 			} finally {
 				activeRunByWorkflow.remove(workflowId);
 				workflowRunContext.unbind(runId);
@@ -96,7 +97,7 @@ public class WorkflowApplicationService {
 		String question = execution.getQuestion();
 		researchRunExecutor.execute(() -> {
 			try {
-				executePipeline(workflowId, question, true, runId);
+				executePipeline(workflowId, question, true, runId, true);
 			} finally {
 				activeRunByWorkflow.remove(workflowId);
 				workflowRunContext.unbind(runId);
@@ -105,14 +106,21 @@ public class WorkflowApplicationService {
 		return new WorkflowRunAccepted(workflowId, runId);
 	}
 
-	private void executePipeline(long workflowId, String question, boolean skipCache, String runId) {
+	private void executePipeline(
+			long workflowId, String question, boolean skipCache, String runId, boolean resumeGraph) {
 		try {
-			stateMachine.transition(workflowId, WorkflowState.RESEARCHING, "Workflow coordinator", null, null,
-					"Research pipeline started");
+			if (!resumeGraph) {
+				stateMachine.transition(workflowId, WorkflowState.RESEARCHING, "Workflow coordinator", null, null,
+						"Research pipeline started");
+			} else {
+				stateMachine.recordAgentActivity(workflowId, "Workflow coordinator",
+						"Resuming LangGraph pipeline from last checkpoint");
+			}
 
 			long start = System.currentTimeMillis();
+			String graphThread = GraphThreadIds.workflow(workflowId);
 			ResearchResponse response = researchExecutionService.execute(
-					question, skipCache, null, null, runId);
+					question, skipCache, null, null, runId, graphThread, resumeGraph);
 			long duration = System.currentTimeMillis() - start;
 
 			stateMachine.transition(workflowId, WorkflowState.WRITING, "Researcher", null, null,

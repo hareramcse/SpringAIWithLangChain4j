@@ -53,6 +53,9 @@ app:
     password: ${DB_PASSWORD}
     table: research_embeddings
     dimension: 512
+  langgraph:
+    checkpoint:
+      enabled: true
   cache:
     enabled: false
     table: semantic_cache

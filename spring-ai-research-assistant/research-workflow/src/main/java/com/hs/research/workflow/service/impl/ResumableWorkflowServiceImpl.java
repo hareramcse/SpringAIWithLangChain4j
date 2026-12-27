@@ -2,6 +2,7 @@ package com.hs.research.workflow.service.impl;
 
 import org.springframework.stereotype.Service;
 
+import com.hs.research.agents.graph.GraphThreadIds;
 import com.hs.research.agents.service.OrchestratorService;
 import com.hs.research.agents.service.OrchestratorService.OrchestratorResult;
 import com.hs.research.workflow.service.ResumableWorkflowService;
@@ -33,7 +34,8 @@ public class ResumableWorkflowServiceImpl implements ResumableWorkflowService {
 			stateMachine.transition(wfId, WorkflowState.RESEARCHING, "Workflow coordinator", null, null,
 					"Research pipeline started");
 
-			OrchestratorResult result = orchestratorService.execute(question);
+			OrchestratorResult result = orchestratorService.execute(
+					question, null, GraphThreadIds.workflow(wfId), false);
 			long duration = System.currentTimeMillis() - pipelineStart;
 
 			stateMachine.transition(wfId, WorkflowState.WRITING, "Researcher", null, null,

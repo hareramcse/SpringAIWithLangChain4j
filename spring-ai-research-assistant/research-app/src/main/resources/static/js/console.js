@@ -411,7 +411,7 @@ function mountWorkflow() {
       <h2>Step 1 — What is a durable workflow?</h2>
       <ol class="instr">
         <li>A <strong>workflow</strong> is the same Researcher → Writer → Reviewer pipeline as Research flow, but every state change is saved in <strong>PostgreSQL</strong> with an audit trail.</li>
-        <li>Use this when you need a <strong>workflow ID</strong> for compliance, debugging, or resuming later (resume re-runs the full pipeline for the stored question).</li>
+        <li>Use this when you need a <strong>workflow ID</strong> for compliance, debugging, or resuming after a crash (resume continues from the last LangGraph checkpoint when one exists).</li>
         <li>Load documents first under <strong>Research flow</strong> step 1 so the knowledge base has content.</li>
       </ol>
       <button class="btn" id="wfToStep2">Continue to step 2 →</button>
