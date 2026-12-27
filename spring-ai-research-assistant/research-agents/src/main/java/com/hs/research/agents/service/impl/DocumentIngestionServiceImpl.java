@@ -80,28 +80,6 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
 		return chunks.size();
 	}
 
-	@Override
-	public int ingestClasspathResource(String resourcePath, String category) {
-		try (InputStream is = getClass().getClassLoader().getResourceAsStream(resourcePath)) {
-			if (is == null) {
-				log.warn("Resource not found: {}", resourcePath);
-				return 0;
-			}
-			Document document = documentParser.parse(is);
-			document.metadata().put("source", resourcePath);
-			document.metadata().put("category", category);
-
-			List<TextSegment> chunks = chunkingService.chunkDocument(document);
-			storeChunks(chunks);
-			bm25Retriever.addToIndex(chunks);
-
-			log.info("Ingested classpath resource '{}': {} chunks", resourcePath, chunks.size());
-			return chunks.size();
-		} catch (IOException e) {
-			throw new RuntimeException("Failed to ingest resource: " + resourcePath, e);
-		}
-	}
-
 	private void storeChunks(List<TextSegment> chunks) {
 		for (TextSegment chunk : chunks) {
 			Embedding embedding = embeddingModel.embed(chunk.text()).content();

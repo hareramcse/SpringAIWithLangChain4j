@@ -21,7 +21,6 @@ app:
   cache:
     enabled: true
   rag:
-    bootstrap-sample-kb: true
     min-vector-score: 0.30
     min-rerank-score: 4
   pgvector:

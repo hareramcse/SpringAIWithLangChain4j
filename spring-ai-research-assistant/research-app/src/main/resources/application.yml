@@ -42,7 +42,6 @@ langchain4j:
 
 app:
   rag:
-    bootstrap-sample-kb: false
     strict-knowledge-base-only: true
     min-vector-score: 0.35
     min-rerank-score: 5
