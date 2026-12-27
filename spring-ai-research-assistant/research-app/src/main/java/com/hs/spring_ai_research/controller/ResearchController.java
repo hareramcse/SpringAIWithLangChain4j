@@ -19,7 +19,7 @@ import com.hs.spring_ai_research.dto.ResearchResponse;
 import com.hs.spring_ai_research.guardrails.GuardrailChain;
 import com.hs.spring_ai_research.guardrails.GuardrailChain.InputGuardrailResult;
 import com.hs.spring_ai_research.service.DocumentIngestionService;
-import com.hs.spring_ai_research.service.ResearchExecutionService;
+import com.hs.spring_ai_research.application.ResearchExecutionService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;

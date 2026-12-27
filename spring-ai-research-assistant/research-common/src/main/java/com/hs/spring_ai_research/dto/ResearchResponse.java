@@ -27,5 +27,19 @@ public record ResearchResponse(
 			long durationMs,
 			String uploadedFilename,
 			Integer chunksIngested
-	) {}
+	) {
+		public Metadata(String cacheStatus, String modelUsed, int agentCalls, long durationMs) {
+			this(cacheStatus, modelUsed, agentCalls, durationMs, null, null);
+		}
+
+		public static Metadata withUpload(
+				String cacheStatus,
+				String modelUsed,
+				int agentCalls,
+				long durationMs,
+				String uploadedFilename,
+				int chunksIngested) {
+			return new Metadata(cacheStatus, modelUsed, agentCalls, durationMs, uploadedFilename, chunksIngested);
+		}
+	}
 }

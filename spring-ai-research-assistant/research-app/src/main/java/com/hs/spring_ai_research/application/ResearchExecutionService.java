@@ -1,4 +1,4 @@
-package com.hs.spring_ai_research.service;
+package com.hs.spring_ai_research.application;
 
 import java.util.Optional;
 
@@ -46,8 +46,7 @@ public class ResearchExecutionService {
 			if (cached.isPresent()) {
 				log.info("Returning cached response");
 				return new ResearchResponse("CACHED", cached.get(), null, null, null,
-						new ResearchResponse.Metadata("cache-hit",
-								modelRouter.getRoutedModelName(safeQuestion), 0, 0,
+						buildMetadata("cache-hit", modelRouter.getRoutedModelName(safeQuestion), 0, 0,
 								uploadedFilename, chunksIngested),
 						null);
 			}
@@ -74,9 +73,23 @@ public class ResearchExecutionService {
 
 		return new ResearchResponse(
 				result.status(), result.report(), result.review(), result.researchBrief(), null,
-				new ResearchResponse.Metadata(selectedModel, selectedModel,
+				buildMetadata(selectedModel, selectedModel,
 						result.metadata().totalAgentCalls(), result.metadata().durationMs(),
 						uploadedFilename, chunksIngested),
 				result.approvalPipelineId());
+	}
+
+	private static ResearchResponse.Metadata buildMetadata(
+			String cacheStatus,
+			String modelUsed,
+			int agentCalls,
+			long durationMs,
+			String uploadedFilename,
+			Integer chunksIngested) {
+		if (uploadedFilename != null && chunksIngested != null) {
+			return ResearchResponse.Metadata.withUpload(
+					cacheStatus, modelUsed, agentCalls, durationMs, uploadedFilename, chunksIngested);
+		}
+		return new ResearchResponse.Metadata(cacheStatus, modelUsed, agentCalls, durationMs);
 	}
 }
