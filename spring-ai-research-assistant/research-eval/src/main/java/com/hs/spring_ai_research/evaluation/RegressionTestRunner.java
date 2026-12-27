@@ -38,7 +38,6 @@ public class RegressionTestRunner {
 	private final GoldDatasetLoader datasetLoader;
 	private final AdvancedRagService ragService;
 	private final EvaluationService evaluationService;
-	private final EvalMetrics evalMetrics;
 	private final ChatModel fastModel;
 
 	private final Map<String, RegressionReport> runHistory = new ConcurrentHashMap<>();
@@ -48,12 +47,10 @@ public class RegressionTestRunner {
 			GoldDatasetLoader datasetLoader,
 			AdvancedRagService ragService,
 			EvaluationService evaluationService,
-			EvalMetrics evalMetrics,
 			@Qualifier("fastModel") ChatModel fastModel) {
 		this.datasetLoader = datasetLoader;
 		this.ragService = ragService;
 		this.evaluationService = evaluationService;
-		this.evalMetrics = evalMetrics;
 		this.fastModel = fastModel;
 	}
 
@@ -131,8 +128,8 @@ public class RegressionTestRunner {
 			EvaluationService.EvalResult evalResult = evaluationService.evaluate(
 					entry.query(), context, generatedAnswer);
 
-			EvalMetrics.MetricsResult metricsResult = evalMetrics.computeAll(
-					generatedAnswer, entry.expectedAnswer(), retrieved, entry.context());
+			EvaluationService.GoldMetricsResult metricsResult = evaluationService.computeGoldMetrics(
+					entry.query(), generatedAnswer, entry.expectedAnswer(), retrieved);
 
 			double overallScore = (evalResult.overallScore() / 10.0 * 0.5) + (metricsResult.compositeScore() * 0.5);
 			boolean passed = overallScore >= 0.6;

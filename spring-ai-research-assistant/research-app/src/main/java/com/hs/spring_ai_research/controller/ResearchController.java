@@ -1,26 +1,25 @@
 package com.hs.spring_ai_research.controller;
 
-import java.util.Optional;
-
-
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.hs.spring_ai_research.agent.OrchestratorService;
 import com.hs.spring_ai_research.agent.OrchestratorService.OrchestratorResult;
-import com.hs.spring_ai_research.cache.SemanticCacheService;
 import com.hs.spring_ai_research.dto.ResearchRequest;
 import com.hs.spring_ai_research.dto.ResearchResponse;
 import com.hs.spring_ai_research.guardrails.GuardrailChain;
 import com.hs.spring_ai_research.guardrails.GuardrailChain.InputGuardrailResult;
-import com.hs.spring_ai_research.routing.ModelRouter;
+import com.hs.spring_ai_research.service.DocumentIngestionService;
+import com.hs.spring_ai_research.service.ResearchExecutionService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,80 +32,58 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class ResearchController {
 
+	private static final String DEFAULT_DOCUMENT_QUESTION = """
+			Analyze the uploaded document and produce a structured research report. \
+			Cover main themes, important facts and claims, gaps or limitations, and suggested follow-up questions.\
+			""";
+
+	private final ResearchExecutionService researchExecutionService;
+	private final DocumentIngestionService documentIngestionService;
 	private final GuardrailChain guardrailChain;
-	private final SemanticCacheService cacheService;
-	private final ModelRouter modelRouter;
 	private final OrchestratorService orchestratorService;
 
-	// ── POST /api/research ──────────────────────────────────────────────────────
-
-	/**
-	 * Runs the full research pipeline for a user question.
-	 * Returns the report, review, metadata, or an error/block reason.
-	 */
 	@PostMapping
-	public ResponseEntity<?> research(@Valid @RequestBody ResearchRequest request) {
+	public ResponseEntity<ResearchResponse> research(@Valid @RequestBody ResearchRequest request) {
 		log.info("Research request received: '{}'", request.question());
-
-		// Step 1: Input guardrails (injection detection, PII redaction)
-		InputGuardrailResult guardrailResult = guardrailChain.processInput(request.question());
-		if (guardrailResult.blocked()) {
-			log.warn("Request blocked by guardrails: {}", guardrailResult.blockReason().reason());
-			return ResponseEntity.badRequest().body(
-					new ResearchResponse("BLOCKED", null, null, null,
-							guardrailResult.blockReason().reason(), null, null));
-		}
-		String safeQuestion = guardrailResult.processedInput();
-
-		// Step 2: Semantic cache lookup (skip if requested)
-		if (!request.skipCache()) {
-			Optional<String> cached = cacheService.lookup(safeQuestion);
-			if (cached.isPresent()) {
-				log.info("Returning cached response");
-				return ResponseEntity.ok(
-						new ResearchResponse("CACHED", cached.get(), null, null, null,
-								new ResearchResponse.Metadata("cache-hit",
-										modelRouter.getRoutedModelName(safeQuestion), 0, 0), null));
-			}
-		}
-
-		// Step 3: Model routing — log which model will be used
-		String selectedModel = modelRouter.getRoutedModelName(safeQuestion);
-		double complexity = modelRouter.scoreComplexity(safeQuestion);
-		log.info("Model routed: {} (complexity: {})", selectedModel, String.format("%.2f", complexity));
-
-		// Step 4: Execute the multi-agent pipeline (Researcher → Writer → Reviewer)
-		OrchestratorResult result = orchestratorService.execute(safeQuestion);
-
-		// Step 5: Output guardrails — check the generated report for harmful content
-		if (result.report() != null) {
-			var outputCheck = guardrailChain.processOutput(result.report());
-			if (outputCheck.blocked()) {
-				log.warn("Output blocked by content moderation: {}", outputCheck.reason());
-				return ResponseEntity.ok(
-						new ResearchResponse("MODERATED", null, null, null,
-								"Response was flagged by content moderation.", null, null));
-			}
-		}
-
-		// Step 6: Cache the successful result for future similar queries
-		if (result.report() != null) {
-			cacheService.store(safeQuestion, result.report());
-		}
-
-		return ResponseEntity.ok(new ResearchResponse(
-				result.status(), result.report(), result.review(), result.researchBrief(), null,
-				new ResearchResponse.Metadata(selectedModel, selectedModel,
-						result.metadata().totalAgentCalls(), result.metadata().durationMs()),
-				result.approvalPipelineId()));
+		ResearchResponse body = researchExecutionService.execute(
+				request.question(), request.skipCache(), null, null);
+		return ResponseEntity.ok(body);
 	}
 
-	// ── GET /api/research/stream (SSE) ──────────────────────────────────────────
-
 	/**
-	 * Server-Sent Events streaming endpoint. Sends status updates as the pipeline
-	 * progresses: guardrails → research → report → review → done.
+	 * Ingests a file from the client into the knowledge base, then runs the same multi-agent
+	 * research pipeline against the given question (or a sensible default focused on the upload).
 	 */
+	@PostMapping(value = "/with-document", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	public ResponseEntity<?> researchWithDocument(
+			@RequestParam("file") MultipartFile file,
+			@RequestParam(value = "question", required = false) String question,
+			@RequestParam(value = "category", defaultValue = "upload") String category,
+			@RequestParam(value = "skipCache", defaultValue = "true") boolean skipCache) {
+		if (file == null || file.isEmpty()) {
+			return ResponseEntity.badRequest().body(
+					new ResearchResponse("BLOCKED", null, null, null, "A non-empty file is required.", null, null));
+		}
+
+		String filename = StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "upload");
+		log.info("Research with document: file={}, size={}, category={}", filename, file.getSize(), category);
+
+		int chunks;
+		try {
+			chunks = documentIngestionService.ingestFile(file, category);
+		} catch (RuntimeException e) {
+			log.error("Ingestion failed for {}", filename, e);
+			return ResponseEntity.badRequest().body(
+					new ResearchResponse("BLOCKED", null, null, null,
+							"Failed to ingest file: " + e.getMessage(), null, null));
+		}
+
+		String effectiveQuestion = resolveQuestion(question, filename);
+		ResearchResponse body = researchExecutionService.execute(
+				effectiveQuestion, skipCache, filename, chunks);
+		return ResponseEntity.ok(body);
+	}
+
 	@GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
 	public SseEmitter streamResearch(@RequestParam String question) {
 		SseEmitter emitter = new SseEmitter(300_000L);
@@ -159,5 +136,12 @@ public class ResearchController {
 		});
 
 		return emitter;
+	}
+
+	private static String resolveQuestion(String question, String filename) {
+		if (question != null && question.trim().length() >= 5) {
+			return question.trim();
+		}
+		return DEFAULT_DOCUMENT_QUESTION + " Document: \"" + filename + "\".";
 	}
 }

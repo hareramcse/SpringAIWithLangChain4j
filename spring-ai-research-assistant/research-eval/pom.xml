@@ -40,5 +40,13 @@
 			<artifactId>lombok</artifactId>
 			<optional>true</optional>
 		</dependency>
+		<dependency>
+			<groupId>dev.dokimos</groupId>
+			<artifactId>dokimos-core</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>dev.dokimos</groupId>
+			<artifactId>dokimos-langchain4j</artifactId>
+		</dependency>
 	</dependencies>
 </project>

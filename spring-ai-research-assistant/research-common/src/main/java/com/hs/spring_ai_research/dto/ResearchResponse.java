@@ -8,7 +8,7 @@ package com.hs.spring_ai_research.dto;
  * @param review             the Reviewer's JSON assessment
  * @param researchBrief      raw research findings from the Researcher agent
  * @param error              non-null only when status is BLOCKED or MODERATED
- * @param metadata           pipeline execution metrics
+ * @param metadata           pipeline execution metrics (includes upload filename/chunk count when used)
  * @param approvalPipelineId non-null only when status is AWAITING_APPROVAL
  */
 public record ResearchResponse(
@@ -24,6 +24,8 @@ public record ResearchResponse(
 			String cacheStatus,
 			String modelUsed,
 			int agentCalls,
-			long durationMs
+			long durationMs,
+			String uploadedFilename,
+			Integer chunksIngested
 	) {}
 }

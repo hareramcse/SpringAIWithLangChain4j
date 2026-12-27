@@ -77,7 +77,7 @@
             <tr><td><code>research-rag</code></td><td>Hybrid RAG, chunking, data pipeline, document versions</td></tr>
             <tr><td><code>research-workflow</code></td><td>JPA workflow state machine and audit (wraps same graph via orchestrator)</td></tr>
             <tr><td><code>research-safety</code></td><td>Guardrails, injection/PII checks, audit log</td></tr>
-            <tr><td><code>research-eval</code></td><td>Gold datasets, metrics, regression and A/B helpers</td></tr>
+            <tr><td><code>research-eval</code></td><td>Gold datasets, <a href="https://dokimos.dev/">Dokimos</a> RAG evaluators, regression and A/B helpers</td></tr>
             <tr><td><code>research-infra</code></td><td>Model routing, semantic cache, latency/cost limits</td></tr>
             <tr><td><code>research-common</code></td><td>Shared DTOs, errors, cost/trace helpers</td></tr>
           </tbody>
@@ -88,7 +88,8 @@
         <h2>API areas (summary)</h2>
         <h3>Research &amp; workflow</h3>
         <ul>
-          <li><code>POST /api/research</code> — full multi-agent run (see pipeline above)</li>
+          <li><code>POST /api/research</code> — full multi-agent run (JSON body: <code>question</code>, <code>skipCache</code>)</li>
+          <li><code>POST /api/research/with-document</code> — multipart: <code>file</code> (required), optional <code>question</code>, <code>category</code>, <code>skipCache</code>; ingests the file then runs the same pipeline</li>
           <li><code>POST /api/workflow/start</code> — same LangGraph run plus DB audit/checkpoints</li>
           <li><code>POST /api/workflow/{id}/resume</code> — re-runs pipeline for the stored question (not graph checkpoint resume)</li>
           <li><code>GET /api/approvals</code> — human approval queue (in-memory; single-node friendly)</li>

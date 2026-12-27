@@ -66,12 +66,17 @@ function researchPanel() {
         ${pipelineSteps.map((s) => `<span class="step">${s}</span>`).join('<span>→</span>')}
       </div>
       <label class="field-label" for="question">Question</label>
-      <textarea id="question" placeholder="What should we research in the knowledge base?"></textarea>
-      <div style="margin-top:0.75rem;display:flex;gap:0.5rem;align-items:center">
+      <textarea id="question" placeholder="What should we research? (optional when uploading a file)"></textarea>
+      <label class="field-label" for="researchFile" style="margin-top:0.75rem">Optional document (PDF, DOCX, TXT, …)</label>
+      <input type="file" id="researchFile" />
+      <label class="field-label" for="uploadCategory" style="margin-top:0.5rem">Upload category</label>
+      <input type="text" id="uploadCategory" value="upload" />
+      <div style="margin-top:0.75rem;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap">
         <label><input type="checkbox" id="skipCache" /> Skip semantic cache</label>
         <button class="btn" id="runResearch">Run pipeline</button>
         <button class="btn secondary" id="runStream">Stream (SSE)</button>
       </div>
+      <p class="hint" style="margin-top:0.5rem;font-size:0.85rem;opacity:0.85">With a file selected, the API ingests it then runs research (default question if empty).</p>
     </div>
     <div class="grid-2">
       <div class="card"><h2>Report</h2><pre class="out" id="outReport">—</pre></div>
@@ -190,14 +195,25 @@ function mountPanel(id) {
 function bindResearch() {
   document.getElementById("runResearch").onclick = async () => {
     const question = document.getElementById("question").value.trim();
-    if (question.length < 5) return toast("Question must be at least 5 characters", true);
+    const file = document.getElementById("researchFile").files[0];
+    if (!file && question.length < 5) return toast("Enter a question (5+ chars) or choose a file", true);
     setPipelineStep(0);
     try {
-      setPipelineStep(2);
-      const data = await api("/api/research", {
-        method: "POST",
-        body: JSON.stringify({ question, skipCache: document.getElementById("skipCache").checked }),
-      });
+      setPipelineStep(file ? 1 : 2);
+      let data;
+      if (file) {
+        const fd = new FormData();
+        fd.append("file", file);
+        if (question.length >= 5) fd.append("question", question);
+        fd.append("category", document.getElementById("uploadCategory").value || "upload");
+        fd.append("skipCache", String(document.getElementById("skipCache").checked));
+        data = await api("/api/research/with-document", { method: "POST", body: fd });
+      } else {
+        data = await api("/api/research", {
+          method: "POST",
+          body: JSON.stringify({ question, skipCache: document.getElementById("skipCache").checked }),
+        });
+      }
       setPipelineStep(4);
       document.getElementById("outReport").textContent = data.report || "(no report)";
       document.getElementById("outMeta").textContent = JSON.stringify(

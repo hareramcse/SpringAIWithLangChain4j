@@ -24,7 +24,7 @@ mvn -pl research-app spring-boot:run
 | `research-rag` | Hybrid RAG, ingestion, document versions |
 | `research-workflow` | JPA workflow audit around the same pipeline |
 | `research-safety` | Guardrails, audit |
-| `research-eval` | Gold datasets, regression, A/B tests |
+| `research-eval` | Gold datasets, [Dokimos](https://dokimos.dev/) evaluators, regression, A/B tests |
 | `research-infra` | Routing, semantic cache, constraints |
 | `research-common` | DTOs, errors, observability |
 

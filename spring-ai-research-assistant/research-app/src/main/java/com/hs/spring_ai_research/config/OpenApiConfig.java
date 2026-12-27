@@ -22,11 +22,11 @@ public class OpenApiConfig {
 								Multi-module Spring Boot service: LangGraph4j orchestrates Researcher → Writer → Reviewer;
 								LangChain4j + OpenAI for LLM/embeddings; PostgreSQL/pgvector for JPA and vectors.
 
-								Primary flow: POST /api/research — guardrails, semantic cache, LangGraph pipeline, output guardrails.
+								Primary flow: POST /api/research (JSON) or POST /api/research/with-document (multipart file + optional question).
 
 								Workflow: POST /api/workflow/start uses the same graph with JPA audit; resume re-runs the pipeline (not LangGraph checkpoints).
 
-								Evaluation: POST /api/eval/regression uses RAG + fast model on gold data (not the full multi-agent graph).
+								Evaluation (Dokimos): POST /api/eval/* scores RAG + fast model on gold data (not the full LangGraph pipeline).
 
 								Security: set app.security.api-key (API_KEY env); send X-API-Key on /api/admin, /api/dx, /api/security.
 
