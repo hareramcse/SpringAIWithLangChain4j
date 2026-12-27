@@ -37,13 +37,19 @@ public class DocumentController {
 
 		var result = ingestionService.ingestFile(file, category);
 
+		String attempted = file.getOriginalFilename();
+		String indexedSource = result.duplicate() ? result.source() : attempted;
+
 		return ResponseEntity.ok(Map.of(
 				"message", result.duplicate()
 						? "Document already in knowledge base (same content)"
 						: "Document ingested successfully",
-				"filename", file.getOriginalFilename(),
+				"filename", attempted,
+				"attemptedFilename", attempted,
+				"indexedSource", indexedSource,
 				"duplicate", result.duplicate(),
-				"existingSource", result.duplicate() ? result.source() : file.getOriginalFilename(),
+				"existingSource", indexedSource,
+				"ingestedThisUpload", !result.duplicate(),
 				"chunksCreated", result.chunksCreated(),
 				"chunksInKnowledgeBase", result.chunksInKnowledgeBase(),
 				"category", category));

@@ -9,6 +9,7 @@ import com.hs.research.agents.service.OrchestratorService;
 import com.hs.research.agents.service.OrchestratorService.OrchestratorResult;
 import com.hs.research.app.service.ResearchAnswerEvaluator;
 import com.hs.research.app.service.ResearchExecutionService;
+import com.hs.research.common.dto.CachedResearchPayload;
 import com.hs.research.common.dto.ResearchResponse;
 import com.hs.research.common.dto.ResearchResponse.EvalScores;
 import com.hs.research.common.observability.CostTracker;
@@ -67,18 +68,19 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 		boolean useSemanticCache = semanticCacheEnabled;
 		if (useSemanticCache && !skipCache) {
 			notify(runId, "CACHE");
-			Optional<String> cached = cacheService.lookup(safeQuestion);
+			Optional<CachedResearchPayload> cached = cacheService.lookup(safeQuestion);
 			if (cached.isPresent()) {
-				log.info("Returning cached response");
+				log.info("Returning cached research payload");
+				CachedResearchPayload hit = cached.get();
 				RunUsage usage = CostTracker.delta(usageBefore, costTracker.snapshot());
 				String model = modelRouter.getRoutedModelName(safeQuestion);
 				ResearchResponse.EvalScores eval = notifyEval(runId,
-						scoreIfPossible(safeQuestion, cached.get()));
+						scoreIfPossible(safeQuestion, hit.report()));
 				return new ResearchResponse(
 						"CACHED",
-						cached.get(),
-						null,
-						null,
+						hit.report(),
+						hit.review(),
+						hit.researchBrief(),
 						null,
 						buildMetadata("CACHE_HIT", "hit", model, 0, 0,
 								usage, uploadedFilename, chunksIngested),
@@ -110,7 +112,8 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 		}
 
 		if (useSemanticCache && result.report() != null && !"NO_DATA".equals(result.status())) {
-			cacheService.store(safeQuestion, result.report());
+			cacheService.store(safeQuestion, CachedResearchPayload.fromPipeline(
+					result.report(), result.researchBrief(), result.review()));
 		}
 
 		RunUsage usage = CostTracker.delta(usageBefore, costTracker.snapshot());

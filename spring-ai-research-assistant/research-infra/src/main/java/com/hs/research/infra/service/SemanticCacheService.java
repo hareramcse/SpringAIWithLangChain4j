@@ -2,11 +2,13 @@ package com.hs.research.infra.service;
 
 import java.util.Optional;
 
+import com.hs.research.common.dto.CachedResearchPayload;
+
 public interface SemanticCacheService {
 
-	Optional<String> lookup(String query);
+	Optional<CachedResearchPayload> lookup(String query);
 
-	void store(String query, String response);
+	void store(String query, CachedResearchPayload payload);
 
 	CacheStats getStats();
 

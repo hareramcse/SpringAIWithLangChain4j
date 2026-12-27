@@ -1,0 +1,159 @@
+package com.hs.research.app.service;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hs.research.common.dto.ResearchResponse;
+import com.hs.research.common.dto.WorkflowRunAccepted;
+import com.hs.research.workflow.workflow.WorkflowAuditEntry;
+import com.hs.research.workflow.workflow.WorkflowExecution;
+import com.hs.research.workflow.workflow.WorkflowState;
+import com.hs.research.workflow.workflow.WorkflowStateMachine;
+
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Durable workflow runs: JPA audit + same guardrails/cache/pipeline as {@code /api/research}.
+ */
+@Slf4j
+@Service
+public class WorkflowApplicationService {
+
+	private static final ObjectMapper JSON = new ObjectMapper();
+
+	private final WorkflowStateMachine stateMachine;
+	private final ResearchExecutionService researchExecutionService;
+	private final ResearchRunRegistry runRegistry;
+	private final Executor researchRunExecutor;
+	private final com.hs.research.workflow.service.ResumableWorkflowService resumableWorkflowService;
+
+	private final ConcurrentHashMap<Long, String> activeRunByWorkflow = new ConcurrentHashMap<>();
+
+	public WorkflowApplicationService(
+			WorkflowStateMachine stateMachine,
+			ResearchExecutionService researchExecutionService,
+			ResearchRunRegistry runRegistry,
+			@Qualifier("researchRunExecutor") Executor researchRunExecutor,
+			com.hs.research.workflow.service.ResumableWorkflowService resumableWorkflowService) {
+		this.stateMachine = stateMachine;
+		this.researchExecutionService = researchExecutionService;
+		this.runRegistry = runRegistry;
+		this.researchRunExecutor = researchRunExecutor;
+		this.resumableWorkflowService = resumableWorkflowService;
+	}
+
+	public WorkflowRunAccepted startAsync(String question, boolean skipCache) {
+		WorkflowExecution created = stateMachine.createWorkflow(question);
+		long workflowId = created.getId();
+		String runId = runRegistry.create();
+		activeRunByWorkflow.put(workflowId, runId);
+
+		researchRunExecutor.execute(() -> {
+			try {
+				executePipeline(workflowId, question, skipCache, runId);
+			} finally {
+				activeRunByWorkflow.remove(workflowId);
+			}
+		});
+		return new WorkflowRunAccepted(workflowId, runId);
+	}
+
+	public String activeRunId(long workflowId) {
+		return activeRunByWorkflow.get(workflowId);
+	}
+
+	public WorkflowExecution getWorkflow(long workflowId) {
+		return stateMachine.getExecution(workflowId);
+	}
+
+	public java.util.List<WorkflowAuditEntry> getAudit(long workflowId) {
+		return resumableWorkflowService.getAuditTrail(workflowId);
+	}
+
+	public WorkflowRunAccepted resumeAsync(long workflowId) {
+		WorkflowExecution execution = stateMachine.getExecution(workflowId);
+		if (execution == null) {
+			throw new IllegalArgumentException("Workflow not found: " + workflowId);
+		}
+		if (!execution.getCurrentState().isResumable()) {
+			throw new IllegalStateException(
+					"Workflow " + workflowId + " is not resumable from state " + execution.getCurrentState());
+		}
+		String runId = runRegistry.create();
+		activeRunByWorkflow.put(workflowId, runId);
+		String question = execution.getQuestion();
+		researchRunExecutor.execute(() -> {
+			try {
+				executePipeline(workflowId, question, true, runId);
+			} finally {
+				activeRunByWorkflow.remove(workflowId);
+			}
+		});
+		return new WorkflowRunAccepted(workflowId, runId);
+	}
+
+	private void executePipeline(long workflowId, String question, boolean skipCache, String runId) {
+		try {
+			stateMachine.transition(workflowId, WorkflowState.RESEARCHING, "system", null, null,
+					"Pipeline started (guardrails → agents)");
+
+			long start = System.currentTimeMillis();
+			ResearchResponse response = researchExecutionService.execute(
+					question, skipCache, null, null, runId);
+			long duration = System.currentTimeMillis() - start;
+
+			stateMachine.transition(workflowId, WorkflowState.WRITING, "langgraph4j", null, null,
+					"Writer phase recorded");
+			stateMachine.transition(workflowId, WorkflowState.REVIEWING, "langgraph4j", duration, null,
+					"Reviewer phase recorded");
+
+			WorkflowState terminal = mapTerminal(response.status());
+			stateMachine.transition(workflowId, terminal, "langgraph4j", duration, null,
+					"Finished: " + response.status());
+			stateMachine.savePipelineResult(workflowId, response.status(), writeCheckpoint(response));
+
+			runRegistry.complete(runId, response);
+		} catch (Exception e) {
+			log.error("Workflow {} failed: {}", workflowId, e.getMessage(), e);
+			try {
+				stateMachine.transition(workflowId, WorkflowState.FAILED, "system", null, null, e.getMessage());
+			} catch (Exception ex) {
+				log.warn("Could not mark workflow {} FAILED: {}", workflowId, ex.getMessage());
+			}
+			runRegistry.fail(runId, e.getMessage() != null ? e.getMessage() : "Workflow failed");
+		}
+	}
+
+	private static WorkflowState mapTerminal(String status) {
+		if (status == null) {
+			return WorkflowState.FAILED;
+		}
+		return switch (status) {
+			case "AWAITING_APPROVAL" -> WorkflowState.PENDING_APPROVAL;
+			case "BLOCKED", "MODERATED", "FAILED" -> WorkflowState.FAILED;
+			default -> WorkflowState.COMPLETED;
+		};
+	}
+
+	private static String writeCheckpoint(ResearchResponse response) {
+		try {
+			return JSON.writeValueAsString(Map.of(
+					"status", response.status(),
+					"report", nullToEmpty(response.report()),
+					"researchBrief", nullToEmpty(response.researchBrief()),
+					"review", nullToEmpty(response.review())));
+		} catch (JsonProcessingException e) {
+			return response.report();
+		}
+	}
+
+	private static String nullToEmpty(String s) {
+		return s != null ? s : "";
+	}
+}

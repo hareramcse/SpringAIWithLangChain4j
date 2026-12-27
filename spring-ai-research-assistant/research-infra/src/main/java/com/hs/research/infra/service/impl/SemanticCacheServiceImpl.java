@@ -8,6 +8,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hs.research.common.dto.CachedResearchPayload;
 import com.hs.research.infra.service.SemanticCacheService;
 
 import dev.langchain4j.data.document.Metadata;
@@ -22,6 +25,11 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 public class SemanticCacheServiceImpl implements SemanticCacheService {
+
+	private static final String META_PAYLOAD = "payload";
+	private static final String META_RESPONSE_LEGACY = "response";
+
+	private static final ObjectMapper JSON = new ObjectMapper();
 
 	private final EmbeddingStore<TextSegment> cacheStore;
 	private final EmbeddingModel embeddingModel;
@@ -43,7 +51,7 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 	}
 
 	@Override
-	public Optional<String> lookup(String query) {
+	public Optional<CachedResearchPayload> lookup(String query) {
 		if (!enabled) {
 			return Optional.empty();
 		}
@@ -57,12 +65,12 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 
 		if (!matches.isEmpty()) {
 			EmbeddingMatch<TextSegment> match = matches.get(0);
-			String cachedResponse = match.embedded().metadata().getString("response");
-			if (cachedResponse != null) {
+			Optional<CachedResearchPayload> payload = decodePayload(match.embedded().metadata());
+			if (payload.isPresent()) {
 				hits.incrementAndGet();
 				log.info("CACHE HIT (similarity={}) for query: '{}'",
 						String.format("%.4f", match.score()), truncate(query, 50));
-				return Optional.of(cachedResponse);
+				return payload;
 			}
 		}
 
@@ -72,19 +80,46 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 	}
 
 	@Override
-	public void store(String query, String response) {
-		if (!enabled) {
+	public void store(String query, CachedResearchPayload payload) {
+		if (!enabled || payload == null || payload.report() == null || payload.report().isBlank()) {
 			return;
 		}
 		Metadata metadata = new Metadata();
-		metadata.put("response", response);
+		metadata.put(META_PAYLOAD, writePayload(payload));
 		metadata.put("cached_at", String.valueOf(System.currentTimeMillis()));
 
 		TextSegment segment = TextSegment.from(query, metadata);
 		Embedding embedding = embeddingModel.embed(query).content();
 		cacheStore.add(embedding, segment);
 
-		log.info("Cached response for query: '{}'", truncate(query, 50));
+		log.info("Cached full research payload for query: '{}'", truncate(query, 50));
+	}
+
+	private Optional<CachedResearchPayload> decodePayload(Metadata metadata) {
+		if (metadata == null) {
+			return Optional.empty();
+		}
+		String json = metadata.getString(META_PAYLOAD);
+		if (json != null && !json.isBlank()) {
+			try {
+				return Optional.of(JSON.readValue(json, CachedResearchPayload.class));
+			} catch (JsonProcessingException e) {
+				log.warn("Invalid cached payload JSON, trying legacy response field: {}", e.getMessage());
+			}
+		}
+		String legacyReport = metadata.getString(META_RESPONSE_LEGACY);
+		if (legacyReport != null && !legacyReport.isBlank()) {
+			return Optional.of(CachedResearchPayload.legacyReportOnly(legacyReport));
+		}
+		return Optional.empty();
+	}
+
+	private String writePayload(CachedResearchPayload payload) {
+		try {
+			return JSON.writeValueAsString(payload);
+		} catch (JsonProcessingException e) {
+			throw new IllegalStateException("Failed to serialize cache payload", e);
+		}
 	}
 
 	@Override

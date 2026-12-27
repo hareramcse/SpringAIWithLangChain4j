@@ -106,6 +106,17 @@ public class WorkflowStateMachine {
 		return executionRepo.findById(workflowId).orElse(null);
 	}
 
+	@Transactional
+	public void savePipelineResult(Long workflowId, String pipelineStatus, String checkpointData) {
+		WorkflowExecution execution = executionRepo.findById(workflowId)
+				.orElseThrow(() -> new IllegalArgumentException("Workflow not found: " + workflowId));
+		execution.setFinalStatus(pipelineStatus);
+		if (checkpointData != null) {
+			execution.setCheckpointData(checkpointData);
+		}
+		executionRepo.save(execution);
+	}
+
 	private String truncate(String text, int maxLength) {
 		return text.length() <= maxLength ? text : text.substring(0, maxLength) + "...";
 	}
