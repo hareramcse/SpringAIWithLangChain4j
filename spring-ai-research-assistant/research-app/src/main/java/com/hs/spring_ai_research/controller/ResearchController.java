@@ -21,11 +21,20 @@ import com.hs.spring_ai_research.guardrails.GuardrailChain.InputGuardrailResult;
 import com.hs.spring_ai_research.service.DocumentIngestionService;
 import com.hs.spring_ai_research.application.ResearchExecutionService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/** Primary research API: guardrails → cache → LangGraph4j pipeline → optional SSE stream. */
+/**
+ * Primary research API: guardrails → cache → LangGraph4j pipeline → optional SSE stream.
+ *
+ * <p>Flow: {@link #research(ResearchRequest)} → {@link ResearchExecutionService} →
+ * {@link OrchestratorService} → graph nodes in {@code ResearchPipelineGraphFactory}.
+ * Response fields: {@code researchBrief} (researcher), {@code report} (writer), {@code review} (reviewer).</p>
+ */
+@Tag(name = "Research", description = "Multi-agent LangGraph pipeline (Researcher → Writer → Reviewer)")
 @Slf4j
 @RestController
 @RequestMapping("/api/research")
@@ -42,6 +51,7 @@ public class ResearchController {
 	private final GuardrailChain guardrailChain;
 	private final OrchestratorService orchestratorService;
 
+	@Operation(summary = "Run full research pipeline")
 	@PostMapping
 	public ResponseEntity<ResearchResponse> research(@Valid @RequestBody ResearchRequest request) {
 		log.info("Research request received: '{}'", request.question());
@@ -50,10 +60,7 @@ public class ResearchController {
 		return ResponseEntity.ok(body);
 	}
 
-	/**
-	 * Ingests a file from the client into the knowledge base, then runs the same multi-agent
-	 * research pipeline against the given question (or a sensible default focused on the upload).
-	 */
+	@Operation(summary = "Ingest file then run pipeline")
 	@PostMapping(value = "/with-document", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ResponseEntity<?> researchWithDocument(
 			@RequestParam("file") MultipartFile file,
@@ -84,6 +91,7 @@ public class ResearchController {
 		return ResponseEntity.ok(body);
 	}
 
+	@Operation(summary = "Stream pipeline results (SSE)")
 	@GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
 	public SseEmitter streamResearch(@RequestParam String question) {
 		SseEmitter emitter = new SseEmitter(300_000L);

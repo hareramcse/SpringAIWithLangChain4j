@@ -89,7 +89,8 @@
         <h3>Research &amp; workflow</h3>
         <ul>
           <li><code>POST /api/research</code> — full multi-agent run (JSON body: <code>question</code>, <code>skipCache</code>)</li>
-          <li><code>POST /api/research/with-document</code> — multipart: <code>file</code> (required), optional <code>question</code>, <code>category</code>, <code>skipCache</code>; ingests the file then runs the same pipeline</li>
+          <li><code>GET /api/research/stream?question=...</code> — same graph; SSE events for brief, report, review</li>
+          <li><code>POST /api/research/with-document</code> — multipart: <code>file</code> (required), optional <code>question</code>, <code>category</code>, <code>skipCache</code></li>
           <li><code>POST /api/workflow/start</code> — same LangGraph run plus DB audit/checkpoints</li>
           <li><code>POST /api/workflow/{id}/resume</code> — re-runs pipeline for the stored question (not graph checkpoint resume)</li>
           <li><code>GET /api/approvals</code> — human approval queue (in-memory; single-node friendly)</li>

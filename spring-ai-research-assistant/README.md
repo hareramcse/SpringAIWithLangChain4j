@@ -241,7 +241,7 @@ These types are **registered** under `research-infra` and configured via `app.co
 | Semantic cache | `app.cache.*` | `application.yaml` + `CacheConfig` |
 | Constraints | `app.constraints.*` | `application.yaml` + `RequestConstraintsConfig` |
 | Security / admin key | `app.security.api-key` (`API_KEY`) | `application.yaml`, `AdminApiKeyFilter` |
-| Profiles | `dev`, `prod`, `development` | `application-*.yaml` |
+| Profiles | `dev` / `development`, `prod` | `application-dev.yaml`, `application-development.yaml`, `application-prod.yaml` |
 | Docker Compose | `DOCKER_COMPOSE_ENABLED` | optional Postgres on dev |
 
 ---
@@ -253,6 +253,28 @@ These types are **registered** under `research-infra` and configured via `app.co
 - See `docs.html` and `application-prod.yaml` for deployment notes.
 - Consider wiring **retrieved-document injection scanning** before production file upload at scale.
 - Consider **fail-closed** guardrails (today moderation/injection errors often allow the request).
+
+---
+
+## How the multi-agent API works
+
+Local run: `SPRING_PROFILES_ACTIVE=dev` (or `development`). Production: `prod`.
+
+| What you want | Endpoint | Notes |
+|---------------|----------|--------|
+| Full pipeline (JSON) | `POST /api/research` | Body: `question`, `skipCache` (use `true` to always run the graph). Returns `researchBrief`, `report`, `review`, `metadata`. |
+| Agent outputs as events | `GET /api/research/stream?question=...` | SSE: `research` → `report` → `review` → `done` (no semantic cache / output guardrails). |
+| Upload + research | `POST /api/research/with-document` | Multipart `file`; optional `question`, `skipCache`. |
+| Prompt templates | `GET /api/dx/prompts` | Agents use `classpath:prompts/*-system.txt` at runtime. |
+| RAG-only eval | `POST /api/eval/run` | Dokimos — not the full LangGraph path. |
+
+**Trace in code:** `ResearchController` → `ResearchExecutionService` → `OrchestratorService` → `ResearchPipelineGraphFactory` / `ResearchPipelineState` → agent classes. **Trace in logs:** `LangGraph node`, `Advanced RAG Pipeline`, agent INFO lines.
+
+```bash
+curl -s -X POST http://localhost:8080/api/research \
+  -H "Content-Type: application/json" \
+  -d '{"question":"What is retrieval-augmented generation?","skipCache":true}'
+```
 
 ---
 
