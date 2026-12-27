@@ -4,6 +4,8 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
+import io.micrometer.observation.annotation.Observed;
+
 import com.hs.spring_ai_research.agent.OrchestratorService;
 import com.hs.spring_ai_research.agent.OrchestratorService.OrchestratorResult;
 import com.hs.spring_ai_research.cache.SemanticCacheService;
@@ -26,6 +28,7 @@ public class ResearchExecutionService {
 	private final ModelRouter modelRouter;
 	private final OrchestratorService orchestratorService;
 
+	@Observed(name = "research.execute", contextualName = "research-pipeline")
 	public ResearchResponse execute(
 			String question,
 			boolean skipCache,

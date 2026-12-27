@@ -5,6 +5,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
+import io.micrometer.observation.annotation.Observed;
+
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 
@@ -31,6 +33,7 @@ public class WriterAgent {
 	 * @param researchBrief the synthesized research findings
 	 * @return a JSON report string (markdown fences stripped)
 	 */
+	@Observed(name = "agent.writer.draft", contextualName = "writer")
 	public String writeReport(String researchBrief) {
 		log.info("Writer Agent: generating report from research brief ({} chars)", researchBrief.length());
 
@@ -53,6 +56,7 @@ public class WriterAgent {
 	 * @param reviewFeedback  the Reviewer's JSON feedback
 	 * @return a revised JSON report string
 	 */
+	@Observed(name = "agent.writer.revise", contextualName = "reviser")
 	public String reviseReport(String originalReport, String reviewFeedback) {
 		log.info("Writer Agent: revising report based on reviewer feedback");
 

@@ -1,5 +1,7 @@
 package com.hs.spring_ai_research.config;
 
+import java.util.List;
+
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -9,6 +11,7 @@ import com.hs.spring_ai_research.routing.ResilientModelWrapper;
 
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
+import dev.langchain4j.model.chat.listener.ChatModelListener;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import lombok.extern.slf4j.Slf4j;
@@ -40,26 +43,30 @@ public class AiConfig {
 	/** gpt-4o — best reasoning, used for research, writing, and reviewing. */
 	@Bean("powerfulModel")
 	public ChatModel powerfulModel(
-			@Value("${app.models.powerful}") String modelName) {
+			@Value("${app.models.powerful}") String modelName,
+			List<ChatModelListener> chatModelListeners) {
 		log.info("Initializing powerful model: {}", modelName);
 		return OpenAiChatModel.builder()
 				.apiKey(apiKey)
 				.modelName(modelName)
 				.temperature(0.0)
 				.maxTokens(4000)
+				.listeners(chatModelListeners)
 				.build();
 	}
 
 	/** gpt-4o-mini — faster and cheaper, used for simple tasks and fallback. */
 	@Bean("fastModel")
 	public ChatModel fastModel(
-			@Value("${app.models.fast}") String modelName) {
+			@Value("${app.models.fast}") String modelName,
+			List<ChatModelListener> chatModelListeners) {
 		log.info("Initializing fast model: {}", modelName);
 		return OpenAiChatModel.builder()
 				.apiKey(apiKey)
 				.modelName(modelName)
 				.temperature(0.0)
 				.maxTokens(2000)
+				.listeners(chatModelListeners)
 				.build();
 	}
 
@@ -67,23 +74,27 @@ public class AiConfig {
 
 	@Bean("powerfulStreamingModel")
 	public StreamingChatModel powerfulStreamingModel(
-			@Value("${app.models.powerful}") String modelName) {
+			@Value("${app.models.powerful}") String modelName,
+			List<ChatModelListener> chatModelListeners) {
 		return OpenAiStreamingChatModel.builder()
 				.apiKey(apiKey)
 				.modelName(modelName)
 				.temperature(0.0)
 				.maxTokens(4000)
+				.listeners(chatModelListeners)
 				.build();
 	}
 
 	@Bean("fastStreamingModel")
 	public StreamingChatModel fastStreamingModel(
-			@Value("${app.models.fast}") String modelName) {
+			@Value("${app.models.fast}") String modelName,
+			List<ChatModelListener> chatModelListeners) {
 		return OpenAiStreamingChatModel.builder()
 				.apiKey(apiKey)
 				.modelName(modelName)
 				.temperature(0.0)
 				.maxTokens(2000)
+				.listeners(chatModelListeners)
 				.build();
 	}
 

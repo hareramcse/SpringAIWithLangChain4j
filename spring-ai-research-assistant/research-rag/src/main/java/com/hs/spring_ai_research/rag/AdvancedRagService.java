@@ -9,6 +9,8 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import io.micrometer.observation.annotation.Observed;
+
 import dev.langchain4j.data.segment.TextSegment;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +52,7 @@ public class AdvancedRagService {
 		return retrieve(query, MetadataFilter.FilterCriteria.none());
 	}
 
+	@Observed(name = "rag.retrieve", contextualName = "advanced-rag")
 	public List<TextSegment> retrieve(String query, MetadataFilter.FilterCriteria filters) {
 		log.info("=== Advanced RAG Pipeline START for query: '{}' ===", query);
 

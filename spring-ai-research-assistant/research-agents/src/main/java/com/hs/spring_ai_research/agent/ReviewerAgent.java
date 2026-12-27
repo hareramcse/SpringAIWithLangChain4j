@@ -5,6 +5,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
+import io.micrometer.observation.annotation.Observed;
+
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 
@@ -33,6 +35,7 @@ public class ReviewerAgent {
 	 * @param report            the Writer's report to evaluate
 	 * @return verdict (PASS / NEEDS_REVISION / FAIL) with overall score
 	 */
+	@Observed(name = "agent.reviewer", contextualName = "reviewer")
 	public ReviewResult review(String originalQuestion, String researchFindings, String report) {
 		log.info("Reviewer Agent: reviewing report for question '{}'", originalQuestion);
 

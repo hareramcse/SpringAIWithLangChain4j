@@ -91,10 +91,31 @@ springdoc:
   show-actuator: false
 
 management:
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        # Set LANGFUSE_OTLP_ENABLED=true when LANGFUSE_SECRET_KEY + LANGFUSE_PROJECT_ID are configured.
+        enabled: ${LANGFUSE_OTLP_ENABLED:false}
+  observations:
+    annotations:
+      enabled: true
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          # Langfuse OTLP (EU default). US: https://us.cloud.langfuse.com/api/public/otel/v1/traces
+          # Self-hosted (v3.22+): http://localhost:3000/api/public/otel/v1/traces
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:https://cloud.langfuse.com/api/public/otel/v1/traces}
+          headers:
+            Authorization: "Bearer ${LANGFUSE_SECRET_KEY:}"
+            langfuse-project-id: ${LANGFUSE_PROJECT_ID:}
+            x-langfuse-ingestion-version: "4"
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,custom-costs
+        include: health,info,metrics,prometheus,custom-costs
   endpoint:
     health:
       show-details: when-authorized

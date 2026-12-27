@@ -7,6 +7,8 @@ import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphStateException;
 import org.springframework.stereotype.Service;
 
+import io.micrometer.observation.annotation.Observed;
+
 import com.hs.spring_ai_research.graph.ResearchPipelineGraphFactory;
 import com.hs.spring_ai_research.graph.ResearchPipelineState;
 import com.hs.spring_ai_research.observability.CostTracker;
@@ -32,6 +34,7 @@ public class OrchestratorService {
 	 * @param question the user's research question (already guardrail-sanitized)
 	 * @return result containing the report, review, metadata, or an approval pipeline ID
 	 */
+	@Observed(name = "orchestrator.execute", contextualName = "langgraph-pipeline")
 	public OrchestratorResult execute(String question) {
 		String traceId = costTracker.startTrace("research-pipeline");
 		long startTime = System.currentTimeMillis();
