@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>AI Research Assistant</title>
-  <link rel="stylesheet" href="/css/console.css?v=hitl3" />
+  <link rel="stylesheet" href="/css/console.css?v=cockpit3" />
 </head>
 <body>
   <aside class="sidebar">
@@ -28,13 +28,17 @@
   </aside>
   <main class="main">
     <header class="topbar">
-      <h1 id="pageTitle">Research flow</h1>
+      <div class="topbar-titles">
+        <h1 id="pageTitle">Research flow</h1>
+        <p class="topbar-sub" id="pageSubtitle">Upload documents, run the agent pipeline, review results</p>
+      </div>
       <span id="healthBadge" class="badge">checking…</span>
     </header>
     <section class="hitl-panel hitl-dock" id="hitlPanel" hidden>
-      <h3>Human approval</h3>
+      <h3>Your turn — human approval</h3>
       <p class="hint" id="hitlStepHint">
-        Pipeline <strong id="hitlPipelineId">—</strong> is waiting for your decision.
+        The <strong>Reviewer</strong> sent this draft to you. Approve to finish, or reject to trigger
+        <strong>corrective RAG</strong> and a revised report. Pipeline <strong id="hitlPipelineId">—</strong>.
       </p>
       <label class="field-label" for="hitlFeedback">Feedback (optional)</label>
       <textarea id="hitlFeedback" rows="2" placeholder="Reason for approve / reject…"></textarea>
@@ -43,8 +47,33 @@
         <button type="button" class="btn danger" id="hitlRejectBtn">Reject</button>
       </div>
     </section>
+    <section class="run-cockpit hitl-dock" id="runCockpit" hidden aria-label="Agent pipeline status">
+      <div class="cockpit-head">
+        <div>
+          <span class="cockpit-title">Multi-agent pipeline</span>
+          <p class="hint cockpit-meta" id="runMetaLine">No active run</p>
+        </div>
+        <span id="runStatusPill" class="status-pill idle">Idle</span>
+      </div>
+      <div class="flow-map pipeline-map" aria-hidden="true">
+        <span class="node" data-pipe="researcher">Researcher</span><span class="arrow">→</span>
+        <span class="node" data-pipe="writer">Writer</span><span class="arrow">→</span>
+        <span class="node" data-pipe="reviewer">Reviewer</span><span class="arrow">↻</span>
+        <span class="node" data-pipe="hitl">Human</span>
+      </div>
+      <p class="field-label cockpit-agents-label">Agents (live)</p>
+      <div class="agent-track agent-track-cockpit" id="globalAgentTrack"></div>
+      <p class="agent-live" id="runBanner" hidden>
+        <span class="pulse"></span>
+        <span id="agentLiveLabel">Starting…</span>
+      </p>
+      <details class="fold fold-compact activity-fold">
+        <summary>Activity log</summary>
+        <ul class="activity-log" id="activityLog"></ul>
+      </details>
+    </section>
     <div id="panels" class="panels"></div>
   </main>
-  <script src="/js/console.js?v=stream1"></script>
+  <script src="/js/console.js?v=cockpit3"></script>
 </body>
 </html>

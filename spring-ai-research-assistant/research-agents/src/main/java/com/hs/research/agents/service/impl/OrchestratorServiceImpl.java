@@ -33,6 +33,16 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class OrchestratorServiceImpl implements OrchestratorService {
 
+	private static final Map<String, String> GRAPH_NODE_PHASE = Map.of(
+			"researcher", "RESEARCHER",
+			"corrective_rag", "RAG_CORRECT",
+			"writer", "WRITER",
+			"reviewer", "REVIEWER",
+			"reviser", "REVISER",
+			"human_approval", "HUMAN_APPROVAL",
+			"finalize_completed", "OUTPUT_CHECK",
+			"finalize_partial", "OUTPUT_CHECK");
+
 	private final CostTracker costTracker;
 	private final ResearchPipelineGraphFactory graphFactory;
 	private final HumanApprovalGate approvalGate;
@@ -109,6 +119,24 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 	}
 
 	@Override
+	public Optional<String> resolveRunIdForGraphThread(String graphThreadId) {
+		if (!StringUtils.hasText(graphThreadId)) {
+			return Optional.empty();
+		}
+		try {
+			CompiledGraph<ResearchPipelineState> graph = graphFactory.compiledGraph();
+			RunnableConfig config = runnableConfig(graphThreadId);
+			return graph.stateOf(config)
+					.map(StateSnapshot::state)
+					.map(ResearchPipelineState::runId)
+					.filter(StringUtils::hasText);
+		} catch (GraphStateException e) {
+			log.debug("Could not read run id for thread {}: {}", graphThreadId, e.getMessage());
+			return Optional.empty();
+		}
+	}
+
+	@Override
 	public OrchestratorResult resumeHumanApproval(String pipelineId, boolean approved, String feedback) {
 		PendingApproval pending = approvalGate.getStatus(pipelineId);
 		if (pending == null) {
@@ -129,6 +157,13 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 			approvalGate.decide(pipelineId, approved, feedback);
 			CompiledGraph<ResearchPipelineState> graph = graphFactory.compiledGraph();
 			RunnableConfig config = runnableConfig(pending.graphThreadId());
+			String runId = resolveRunIdForGraphThread(pending.graphThreadId()).orElse(null);
+			if (runId != null && !runId.isBlank()) {
+				progress.onPhase(runId, "HITL_RESUME");
+				if (!approved) {
+					progress.onPhase(runId, "RAG_CORRECT");
+				}
+			}
 			Map<String, Object> updates = new HashMap<>();
 			updates.put(ResearchPipelineState.HUMAN_APPROVAL_DECISION, approved ? "APPROVED" : "REJECTED");
 			updates.put(ResearchPipelineState.APPROVAL_PIPELINE_ID, pipelineId);
@@ -136,7 +171,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 				updates.put(ResearchPipelineState.HUMAN_FEEDBACK, feedback.trim());
 			}
 
-			GraphResult graphResult = invokeWithGraphStream(graph, GraphInput.resume(updates), config, null);
+			GraphResult graphResult = invokeWithGraphStream(graph, GraphInput.resume(updates), config, runId);
 			if (graphResult.isInterruptionMetadata()) {
 				InterruptionMetadata<ResearchPipelineState> interrupt = graphResult.asInterruptionMetadata();
 				long duration = System.currentTimeMillis() - startTime;
@@ -222,6 +257,10 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 				String node = output.node();
 				if (node != null && !node.isBlank()) {
 					runEvents.publishGraphNode(runId, node);
+					String phase = GRAPH_NODE_PHASE.get(node);
+					if (phase != null) {
+						progress.onPhase(runId, phase);
+					}
 				}
 			}
 		}

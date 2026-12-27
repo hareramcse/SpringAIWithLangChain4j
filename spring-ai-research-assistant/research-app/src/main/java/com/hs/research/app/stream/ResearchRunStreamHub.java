@@ -1,6 +1,8 @@
 package com.hs.research.app.stream;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,10 +23,12 @@ import lombok.extern.slf4j.Slf4j;
 public class ResearchRunStreamHub implements RunEventPublisher {
 
 	private static final long SSE_TIMEOUT_MS = 30 * 60 * 1000L;
+	private static final int MAX_BUFFERED_EVENTS = 64;
 
 	private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
 
 	private final Map<String, CopyOnWriteArrayList<SseEmitter>> subscribers = new ConcurrentHashMap<>();
+	private final Map<String, Deque<RunStreamEvent>> eventBuffer = new ConcurrentHashMap<>();
 
 	public SseEmitter subscribe(String runId) {
 		SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
@@ -34,6 +38,7 @@ public class ResearchRunStreamHub implements RunEventPublisher {
 		emitter.onError(e -> remove(runId, emitter));
 		try {
 			emitter.send(SseEmitter.event().name("connected").data("{\"runId\":\"" + runId + "\"}"));
+			replayBuffered(runId, emitter);
 		} catch (IOException e) {
 			remove(runId, emitter);
 		}
@@ -59,10 +64,7 @@ public class ResearchRunStreamHub implements RunEventPublisher {
 		if (runId == null || runId.isBlank()) {
 			return;
 		}
-		List<SseEmitter> list = subscribers.get(runId);
-		if (list == null || list.isEmpty()) {
-			return;
-		}
+		bufferEvent(runId, event);
 		String json;
 		try {
 			json = JSON.writeValueAsString(event);
@@ -70,12 +72,45 @@ public class ResearchRunStreamHub implements RunEventPublisher {
 			log.warn("Could not serialize run event: {}", e.getMessage());
 			return;
 		}
+		List<SseEmitter> list = subscribers.get(runId);
+		if (list == null || list.isEmpty()) {
+			return;
+		}
 		for (SseEmitter emitter : list) {
-			try {
-				emitter.send(SseEmitter.event().name(event.type()).data(json));
-			} catch (IOException ex) {
-				remove(runId, emitter);
+			sendJson(emitter, runId, event.type(), json);
+		}
+	}
+
+	private void bufferEvent(String runId, RunStreamEvent event) {
+		Deque<RunStreamEvent> deque = eventBuffer.computeIfAbsent(runId, id -> new ArrayDeque<>());
+		synchronized (deque) {
+			deque.addLast(event);
+			while (deque.size() > MAX_BUFFERED_EVENTS) {
+				deque.removeFirst();
 			}
+		}
+	}
+
+	private void replayBuffered(String runId, SseEmitter emitter) throws IOException {
+		Deque<RunStreamEvent> deque = eventBuffer.get(runId);
+		if (deque == null || deque.isEmpty()) {
+			return;
+		}
+		List<RunStreamEvent> snapshot;
+		synchronized (deque) {
+			snapshot = List.copyOf(deque);
+		}
+		for (RunStreamEvent event : snapshot) {
+			String json = JSON.writeValueAsString(event);
+			sendJson(emitter, runId, event.type(), json);
+		}
+	}
+
+	private void sendJson(SseEmitter emitter, String runId, String eventName, String json) {
+		try {
+			emitter.send(SseEmitter.event().name(eventName).data(json));
+		} catch (IOException ex) {
+			remove(runId, emitter);
 		}
 	}
 

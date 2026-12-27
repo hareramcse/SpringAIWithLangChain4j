@@ -16,7 +16,10 @@ import com.hs.research.agents.agent.HumanApprovalGate;
 import com.hs.research.agents.agent.HumanApprovalGate.PendingApproval;
 import com.hs.research.agents.service.OrchestratorService;
 import com.hs.research.agents.service.OrchestratorService.OrchestratorResult;
+import com.hs.research.agents.service.OrchestratorService.PipelineMetadata;
 import com.hs.research.app.hitl.WorkflowHitlCompletionService;
+import com.hs.research.app.service.ResearchRunRegistry;
+import com.hs.research.common.dto.ResearchResponse;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +31,7 @@ public class ApprovalController {
 	private final HumanApprovalGate approvalGate;
 	private final OrchestratorService orchestratorService;
 	private final WorkflowHitlCompletionService workflowHitlCompletionService;
+	private final ResearchRunRegistry runRegistry;
 
 	@GetMapping
 	public ResponseEntity<Map<String, PendingApproval>> getAllPending() {
@@ -56,10 +60,19 @@ public class ApprovalController {
 					pipelineId, request.approved(), request.feedback());
 			return ResponseEntity.ok(Map.of("approval", decided));
 		}
+		String runId = orchestratorService.resolveRunIdForGraphThread(pending.graphThreadId()).orElse(null);
 		OrchestratorResult pipelineResult = orchestratorService.resumeHumanApproval(
 				pipelineId, request.approved(), request.feedback());
 		PendingApproval decided = approvalGate.getStatus(pipelineId);
 		workflowHitlCompletionService.completeWorkflowAfterHitl(pending.graphThreadId(), pipelineResult);
+		if (runId != null) {
+			ResearchResponse runResponse = toResearchResponse(pipelineResult);
+			if ("AWAITING_APPROVAL".equals(pipelineResult.status())) {
+				runRegistry.completeAwaitingApproval(runId, runResponse);
+			} else {
+				runRegistry.complete(runId, runResponse);
+			}
+		}
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("approval", decided);
 		body.put("pipelineStatus", pipelineResult.status());
@@ -67,7 +80,34 @@ public class ApprovalController {
 		if ("AWAITING_APPROVAL".equals(pipelineResult.status())) {
 			body.put("approvalPipelineId", pipelineResult.approvalPipelineId());
 		}
+		if (runId != null) {
+			body.put("runId", runId);
+		}
 		return ResponseEntity.ok(body);
+	}
+
+	private static ResearchResponse toResearchResponse(OrchestratorResult result) {
+		PipelineMetadata meta = result.metadata();
+		ResearchResponse.Metadata metadata = meta != null
+				? new ResearchResponse.Metadata(
+						"FULL_PIPELINE",
+						"miss",
+						"—",
+						meta.totalAgentCalls(),
+						meta.durationMs(),
+						0,
+						0,
+						0.0)
+				: null;
+		return new ResearchResponse(
+				result.status(),
+				result.report(),
+				result.review(),
+				result.researchBrief(),
+				null,
+				metadata,
+				result.approvalPipelineId(),
+				null);
 	}
 
 	public record DecisionRequest(boolean approved, String feedback) {}

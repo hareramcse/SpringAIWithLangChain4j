@@ -17,6 +17,9 @@ public interface OrchestratorService {
 	/** Resume graph after {@code POST /api/approvals/{id}/decide}; returns final pipeline result. */
 	OrchestratorResult resumeHumanApproval(String pipelineId, boolean approved, String feedback);
 
+	/** Reads {@code run_id} from the LangGraph checkpoint for UI streaming during HITL resume. */
+	java.util.Optional<String> resolveRunIdForGraphThread(String graphThreadId);
+
 	record OrchestratorResult(
 			String status,
 			String report,

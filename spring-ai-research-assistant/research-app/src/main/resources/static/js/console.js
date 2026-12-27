@@ -30,7 +30,56 @@ const GRAPH_NODE_PHASE = {
   reviser: "REVISER",
   human_approval: "HUMAN_APPROVAL",
 };
+
+const GRAPH_NODE_LABELS = {
+  researcher: "Researcher · retrieving knowledge",
+  corrective_rag: "Corrective RAG · re-retrieving knowledge",
+  writer: "Writer · drafting report",
+  reviewer: "Reviewer · scoring report",
+  reviser: "Reviser · rewriting draft",
+  human_approval: "Human approval gate",
+  finalize_completed: "Finalizing completed report",
+  finalize_partial: "Finalizing partial report",
+  finish_no_data: "No grounded data — stopping",
+};
+
+const PHASE_ACTIVITY_LABELS = {
+  GUARDRAILS: "Checking guardrails",
+  CACHE: "Semantic cache lookup",
+  RESEARCHER: "Researcher · retrieving knowledge",
+  RAG_CORRECT: "Corrective RAG · re-retrieving knowledge",
+  WRITER: "Writer · drafting report",
+  REVIEWER: "Reviewer · scoring report",
+  REVISER: "Reviser · rewriting draft",
+  OUTPUT_CHECK: "Output moderation",
+  EVAL: "Scoring answer quality",
+  HUMAN_APPROVAL: "Awaiting human approval",
+  HITL_RESUME: "Human decision recorded — resuming pipeline",
+  STARTING: "Starting pipeline",
+  DONE: "Pipeline complete",
+  FAILED: "Pipeline failed",
+};
+
+const PAGE_SUBTITLES = {
+  flow: "Upload documents, run the agent pipeline, review results",
+  workflow: "Durable runs with audit trail, resume, HITL, and graph chat",
+};
+
+const RESULT_STATUS_UI = {
+  COMPLETED: { cls: "ok", text: "Pipeline completed" },
+  AWAITING_APPROVAL: { cls: "warn", text: "Action needed — approve or reject in the bar above" },
+  PARTIAL: { cls: "warn", text: "Partial result — review tabs before publishing" },
+  NO_DATA: { cls: "err", text: "No grounded answer from the knowledge base" },
+  CACHED: { cls: "idle", text: "Answer served from semantic cache" },
+  BLOCKED: { cls: "err", text: "Blocked by guardrails" },
+  MODERATED: { cls: "err", text: "Flagged by content moderation" },
+};
+
+const MAX_ACTIVITY_LINES = 48;
+let cockpitReady = false;
 let lastResult = null;
+let lastActivityKeyByRun = {};
+let lastPolledPhaseByRun = {};
 let currentPanel = "flow";
 /** Set when status is AWAITING_APPROVAL (buttons read this; DOM id is secondary). */
 let hitlApprovalPipelineId = null;
@@ -74,12 +123,183 @@ function toast(msg, isErr = false) {
   setTimeout(() => el.classList.remove("show"), 4500);
 }
 
+function initRunCockpit() {
+  if (cockpitReady) return;
+  const track = document.getElementById("globalAgentTrack");
+  if (!track) return;
+  track.innerHTML = agentPhases.map((a) =>
+    `<div class="agent" data-agent="${a.key}" title="${a.label}">${a.label}</div>`
+  ).join("");
+  cockpitReady = true;
+}
+
+function showRunCockpit(visible) {
+  const el = document.getElementById("runCockpit");
+  if (el) el.hidden = !visible;
+}
+
+function setRunStatusPill(mode, text) {
+  const pill = document.getElementById("runStatusPill");
+  if (!pill) return;
+  pill.className = `status-pill ${mode}`;
+  pill.textContent = text;
+}
+
+function updateRunMeta(runId, phaseLabel) {
+  const line = document.getElementById("runMetaLine");
+  if (!line) return;
+  line.textContent = runId
+    ? `Run ${runId}${phaseLabel ? ` · ${phaseLabel}` : ""}`
+    : (phaseLabel || "No active run");
+}
+
+function activityLabelForPhase(phase, phaseLabel) {
+  if (phaseLabel) return phaseLabel;
+  return PHASE_ACTIVITY_LABELS[phase] || phase;
+}
+
+function activityLabelForGraphNode(graphNode) {
+  return GRAPH_NODE_LABELS[graphNode] || `Graph node · ${graphNode}`;
+}
+
+function appendActivity(message, dedupeKey) {
+  const ul = document.getElementById("activityLog");
+  if (!ul || !message) return;
+  const key = dedupeKey || message;
+  if (lastActivityKeyByRun._global === key) return;
+  lastActivityKeyByRun._global = key;
+  const li = document.createElement("li");
+  const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  li.textContent = `${t}  ${message}`;
+  ul.prepend(li);
+  while (ul.children.length > MAX_ACTIVITY_LINES) {
+    ul.removeChild(ul.lastChild);
+  }
+}
+
+function appendActivityForRun(runId, message, dedupeKey) {
+  if (!runId) {
+    appendActivity(message, dedupeKey);
+    return;
+  }
+  const key = dedupeKey || `${runId}:${message}`;
+  if (lastActivityKeyByRun[runId] === key) return;
+  lastActivityKeyByRun[runId] = key;
+  appendActivity(message, `_run_${runId}_${key}`);
+}
+
+function applyRunStreamEvent(data) {
+  if (!data) return;
+  const runId = data.runId;
+  if (data.phase) {
+    const label = activityLabelForPhase(data.phase, data.phaseLabel);
+    highlightAgentPhase(data.phase);
+    const liveEl = document.getElementById("agentLiveLabel");
+    if (liveEl) liveEl.textContent = label;
+    updateRunMeta(runId || wizard.activeRunId || wfWizard.activeRunId, label);
+    appendActivityForRun(runId, label, `${runId}:phase:${data.phase}`);
+  }
+  if (data.graphNode) {
+    const mapped = GRAPH_NODE_PHASE[data.graphNode];
+    if (mapped) highlightAgentPhase(mapped);
+    const label = activityLabelForGraphNode(data.graphNode);
+    const liveEl = document.getElementById("agentLiveLabel");
+    if (liveEl) liveEl.textContent = label;
+    appendActivityForRun(runId, label, `${runId}:node:${data.graphNode}`);
+  }
+  if (data.terminalKind) {
+    endRunUi(data.terminalKind, data.message || data.terminalKind);
+    appendActivityForRun(runId, data.message || data.terminalKind, `${runId}:terminal:${data.terminalKind}`);
+  }
+}
+
+function highlightPipelineMap(phaseKey) {
+  const map = {
+    RESEARCHER: "researcher",
+    RAG_CORRECT: "researcher",
+    WRITER: "writer",
+    REVISER: "writer",
+    REVIEWER: "reviewer",
+    HUMAN_APPROVAL: "hitl",
+  };
+  const active = map[phaseKey];
+  document.querySelectorAll(".pipeline-map .node").forEach((node) => {
+    const key = node.dataset.pipe;
+    node.classList.remove("live-pipe", "done-pipe");
+    if (!active) return;
+    const order = ["researcher", "writer", "reviewer", "hitl"];
+    const ai = order.indexOf(active);
+    const ni = order.indexOf(key);
+    if (ni < ai) node.classList.add("done-pipe");
+    if (key === active) node.classList.add("live-pipe");
+  });
+}
+
+function beginRunUi(runId, label) {
+  initRunCockpit();
+  showRunCockpit(true);
+  setRunStatusPill("live", "Running");
+  updateRunMeta(runId, label || "Starting…");
+  const banner = document.getElementById("runBanner");
+  if (banner) banner.hidden = false;
+  appendActivityForRun(runId, `Run ${runId} started`, `${runId}:started`);
+  appendActivityForRun(runId, "Checking guardrails", `${runId}:phase:GUARDRAILS`);
+}
+
+function endRunUi(kind, message) {
+  const modes = { complete: "ok", awaiting_approval: "warn", failed: "err" };
+  setRunStatusPill(modes[kind] || "idle", message || (kind === "complete" ? "Finished" : kind));
+  const banner = document.getElementById("runBanner");
+  if (banner) banner.hidden = true;
+  appendActivity(message || kind);
+}
+
+function showIdleCockpit(hint) {
+  initRunCockpit();
+  showRunCockpit(true);
+  const banner = document.getElementById("runBanner");
+  if (banner) banner.hidden = true;
+  highlightAgentPhase("STARTING");
+  highlightPipelineMap(null);
+  const liveEl = document.getElementById("agentLiveLabel");
+  if (liveEl) liveEl.textContent = hint || "";
+  setRunStatusPill("idle", "Ready");
+  updateRunMeta(null, hint || "Start a run to see live agents");
+}
+
 function clearRunBannerAndAgents() {
   const banner = document.getElementById("runBanner");
   if (banner) banner.hidden = true;
   highlightAgentPhase("STARTING");
+  highlightPipelineMap(null);
   const liveEl = document.getElementById("agentLiveLabel");
   if (liveEl) liveEl.textContent = "";
+  setRunStatusPill("idle", "Idle");
+  updateRunMeta(null);
+  showRunCockpit(false);
+  const log = document.getElementById("activityLog");
+  if (log) log.innerHTML = "";
+}
+
+function finishRunCockpit(result, runId) {
+  showRunCockpit(true);
+  const banner = document.getElementById("runBanner");
+  if (banner) banner.hidden = true;
+  const st = result?.status;
+  if (st === "AWAITING_APPROVAL") {
+    highlightAgentPhase("HUMAN_APPROVAL");
+    endRunUi("awaiting_approval", "Waiting for human approval");
+    updateRunMeta(runId, "Human approval");
+  } else if (st === "COMPLETED" || st === "CACHED") {
+    highlightAgentPhase("OUTPUT_CHECK");
+    endRunUi("complete", RESULT_STATUS_UI[st]?.text || st || "Finished");
+    updateRunMeta(runId, "Complete");
+  } else if (st) {
+    highlightAgentPhase("REVIEWER");
+    const ui = RESULT_STATUS_UI[st];
+    endRunUi(st === "NO_DATA" || st === "BLOCKED" || st === "MODERATED" ? "failed" : "complete", ui?.text || st);
+    updateRunMeta(runId, ui?.text || st);
+  }
 }
 
 function hideHitlPanel() {
@@ -98,19 +318,76 @@ function updateHitlPanel(data) {
     return;
   }
   panel.hidden = false;
+  highlightAgentPhase("HUMAN_APPROVAL");
+  setRunStatusPill("warn", "Approval needed");
   const idEl = document.getElementById("hitlPipelineId");
   if (idEl) idEl.textContent = id;
   const stepTitle = document.querySelector("[data-wf-panel='3'] h2, [data-wizard-panel='3'] h2");
   if (stepTitle) stepTitle.textContent = "Step 3 — Human approval required";
 }
 
+function activeRunIdForPanel() {
+  return currentPanel === "workflow" ? wfWizard.activeRunId : wizard.activeRunId;
+}
+
+function startHitlContinuationUi(approved) {
+  const runId = activeRunIdForPanel();
+  showRunCockpit(true);
+  setRunStatusPill("live", "Running");
+  const banner = document.getElementById("runBanner");
+  if (banner) banner.hidden = false;
+  const liveEl = document.getElementById("agentLiveLabel");
+  if (approved) {
+    appendActivityForRun(runId, "Approved — finalizing report", `${runId}:hitl:approve`);
+    if (liveEl) liveEl.textContent = "Finalizing…";
+    highlightAgentPhase("OUTPUT_CHECK");
+  } else {
+    appendActivityForRun(runId, "Rejected — corrective RAG, then writer & reviewer", `${runId}:hitl:reject`);
+    if (liveEl) liveEl.textContent = "Corrective RAG · re-retrieving knowledge";
+    highlightAgentPhase("RAG_CORRECT");
+  }
+  if (runId) {
+    updateRunMeta(runId, approved ? "Finalizing" : "Corrective RAG");
+    openRunEvents(runId);
+  }
+}
+
+async function pollRunStatusOnly(runId) {
+  if (!runId) return;
+  try {
+    const status = await api(`/api/research/runs/${runId}`);
+    if (status.phase && status.phase !== lastPolledPhaseByRun[runId]) {
+      lastPolledPhaseByRun[runId] = status.phase;
+      const label = activityLabelForPhase(status.phase, status.phaseLabel);
+      highlightAgentPhase(status.phase);
+      updateRunMeta(runId, label);
+      const liveEl = document.getElementById("agentLiveLabel");
+      if (liveEl) liveEl.textContent = label;
+      appendActivityForRun(runId, label, `${runId}:poll:${status.phase}`);
+    }
+  } catch {
+    /* ignore transient poll errors during HITL */
+  }
+}
+
 async function submitHitlDecision(pipelineId, approved, extraSummaryLines = [], workflowId = null) {
   const feedbackEl = document.getElementById("hitlFeedback");
   const feedback = feedbackEl?.value?.trim() || "";
-  const res = await api(`/api/approvals/${pipelineId}/decide`, {
-    method: "POST",
-    body: JSON.stringify({ approved, feedback }),
-  });
+  const runId = activeRunIdForPanel();
+  startHitlContinuationUi(approved);
+  let hitlPollTimer = null;
+  if (runId) {
+    hitlPollTimer = setInterval(() => pollRunStatusOnly(runId), 450);
+  }
+  let res;
+  try {
+    res = await api(`/api/approvals/${pipelineId}/decide`, {
+      method: "POST",
+      body: JSON.stringify({ approved, feedback }),
+    });
+  } finally {
+    if (hitlPollTimer) clearInterval(hitlPollTimer);
+  }
   const approvalStatus = res.approval?.status;
   const pipelineStatus = res.pipelineStatus
     || (approvalStatus === "APPROVED" ? "COMPLETED" : approvalStatus === "REJECTED" ? "PARTIAL" : null)
@@ -131,10 +408,12 @@ async function submitHitlDecision(pipelineId, approved, extraSummaryLines = [], 
       : "Step 3 — Results";
   }
   if (workflowId) await loadWorkflowAudit(workflowId);
+  const effectiveRunId = res.runId || runId;
+  finishRunCockpit(merged, effectiveRunId);
   if (pipelineStatus === "AWAITING_APPROVAL") {
     toast("Report revised after rejection — review again and approve or reject");
   } else {
-    toast(approved ? "Approved — pipeline finished" : "Rejected — pipeline ended");
+    toast(approved ? "Approved — pipeline finished" : "Rejection loop finished — see results");
   }
 }
 
@@ -206,13 +485,13 @@ function wireHitlButtons() {
 function setWfWizardStep(n) {
   const prev = wfWizard.step;
   wfWizard.step = n;
-  if (n === 1 || n === 2) {
-    if (prev === 3 || n === 2) {
-      stopWfPolling();
-      wfWizard.activeRunId = null;
-      clearRunBannerAndAgents();
-      hideHitlPanel();
-    }
+  if (n === 1) {
+    stopWfPolling();
+    wfWizard.activeRunId = null;
+    clearRunBannerAndAgents();
+    hideHitlPanel();
+  } else if (n === 2 && prev !== 2 && !wfWizard.activeRunId) {
+    showIdleCockpit("Start or resume a workflow below");
   }
   document.querySelectorAll(".wizard-nav .wstep").forEach((el) => {
     const s = Number(el.dataset.step);
@@ -227,13 +506,13 @@ function setWfWizardStep(n) {
 function setWizardStep(n) {
   const prev = wizard.step;
   wizard.step = n;
-  if (n === 1 || n === 2) {
-    if (prev === 3 || n === 2) {
-      stopPolling();
-      wizard.activeRunId = null;
-      clearRunBannerAndAgents();
-      hideHitlPanel();
-    }
+  if (n === 1) {
+    stopPolling();
+    wizard.activeRunId = null;
+    clearRunBannerAndAgents();
+    hideHitlPanel();
+  } else if (n === 2 && prev !== 2 && !wizard.activeRunId) {
+    showIdleCockpit("Run research below to activate the pipeline");
   }
   document.querySelectorAll(".wizard-nav .wstep").forEach((el) => {
     const s = Number(el.dataset.step);
@@ -252,16 +531,19 @@ function highlightAgentPhase(phaseKey) {
   let idx = order.indexOf(phaseKey);
   if (phaseKey === "OUTPUT_CHECK") idx = order.indexOf("REVIEWER") + 1;
   if (phaseKey === "STARTING") idx = -1;
-  document.querySelectorAll(".agent-track .agent").forEach((el, i) => {
+  document.querySelectorAll("#globalAgentTrack .agent, .agent-track .agent").forEach((el, i) => {
     el.classList.remove("live", "done");
     if (idx < 0) return;
-    if (i < idx) el.classList.add("done");
-    if (order[i] === phaseKey) el.classList.add("live");
+    const key = el.dataset.agent || order[i];
+    const elIdx = order.indexOf(key);
+    if (elIdx >= 0 && elIdx < idx) el.classList.add("done");
+    if (key === phaseKey) el.classList.add("live");
   });
+  highlightPipelineMap(phaseKey);
   const liveEl = document.getElementById("agentLiveLabel");
   if (liveEl) {
     const row = agentPhases.find((p) => p.key === phaseKey);
-    liveEl.textContent = row ? `Running: ${row.label}` : "Working…";
+    liveEl.textContent = row ? `Now: ${row.label}` : "Working…";
   }
 }
 
@@ -302,6 +584,15 @@ function formatSummary(data, extraLines = []) {
 
 function renderResultPanels(data, extraSummaryLines = []) {
   lastResult = data;
+  const statusBanner = document.getElementById("resultStatusBanner");
+  if (statusBanner && data?.status) {
+    const ui = RESULT_STATUS_UI[data.status] || { cls: "idle", text: data.status };
+    statusBanner.hidden = false;
+    statusBanner.className = `result-status status-pill ${ui.cls}`;
+    statusBanner.textContent = ui.text;
+  } else if (statusBanner) {
+    statusBanner.hidden = true;
+  }
   document.getElementById("summaryStats").innerHTML = buildStatsHtml(data);
   const reportText = data.report
     || (data.researchBrief && data.status !== "COMPLETED" ? data.researchBrief : null)
@@ -345,25 +636,14 @@ function openRunEvents(runId) {
   runEventSource = new EventSource(`/api/research/runs/${runId}/events`);
   const handleAgent = (ev) => {
     try {
-      const data = JSON.parse(ev.data);
-      if (data.phase) {
-        highlightAgentPhase(data.phase);
-        const liveEl = document.getElementById("agentLiveLabel");
-        if (liveEl) liveEl.textContent = data.phaseLabel || data.phase;
-      }
-      if (data.graphNode) {
-        const phase = GRAPH_NODE_PHASE[data.graphNode] || data.graphNode.toUpperCase();
-        highlightAgentPhase(phase);
-        const liveEl = document.getElementById("agentLiveLabel");
-        if (liveEl) liveEl.textContent = `Graph: ${data.graphNode}`;
-      }
+      applyRunStreamEvent(JSON.parse(ev.data));
     } catch {
       /* ignore malformed event */
     }
   };
   runEventSource.addEventListener("phase", handleAgent);
   runEventSource.addEventListener("graph_node", handleAgent);
-  runEventSource.addEventListener("terminal", () => closeRunEvents());
+  runEventSource.addEventListener("terminal", handleAgent);
   runEventSource.onerror = () => closeRunEvents();
 }
 
@@ -389,14 +669,24 @@ async function pollRun(runId, opts = {}) {
     if (currentPanel === "workflow" && wfWizard.activeRunId && wfWizard.activeRunId !== runId) return;
     if (currentPanel === "flow" && wizard.activeRunId && wizard.activeRunId !== runId) return;
   }
-  const onWfStep2 = currentPanel === "workflow" && wfWizard.step === 2;
-  const onResearchStep2 = currentPanel === "flow" && wizard.step === 2;
-  if (onWfStep2 || onResearchStep2) {
+  const isActiveRun =
+    (currentPanel === "workflow" && wfWizard.activeRunId === runId)
+    || (currentPanel === "flow" && wizard.activeRunId === runId);
+  if (isActiveRun && !status.complete) {
+    initRunCockpit();
+    showRunCockpit(true);
+    setRunStatusPill("live", "Running");
+    const phaseLabel = activityLabelForPhase(status.phase, status.phaseLabel);
+    updateRunMeta(runId, phaseLabel);
     highlightAgentPhase(status.phase);
     const banner = document.getElementById("runBanner");
     if (banner) {
       banner.hidden = false;
-      document.getElementById("agentLiveLabel").textContent = status.phaseLabel || status.phase;
+      document.getElementById("agentLiveLabel").textContent = phaseLabel;
+    }
+    if (status.phase && status.phase !== lastPolledPhaseByRun[runId]) {
+      lastPolledPhaseByRun[runId] = status.phase;
+      appendActivityForRun(runId, phaseLabel, `${runId}:poll:${status.phase}`);
     }
   }
   if (!status.complete) return;
@@ -453,11 +743,10 @@ async function loadWorkflowAudit(workflowId) {
 function mountFlow() {
   currentPanel = "flow";
   document.getElementById("pageTitle").textContent = "Research flow";
+  const sub = document.getElementById("pageSubtitle");
+  if (sub) sub.textContent = PAGE_SUBTITLES.flow;
   stopWfPolling();
   const root = document.getElementById("panels");
-  const agentTrack = agentPhases.map((a) =>
-    `<div class="agent" data-agent="${a.key}">${a.label}</div>`
-  ).join("");
 
   root.innerHTML = `
     <nav class="wizard-nav" aria-label="Steps">
@@ -484,24 +773,27 @@ function mountFlow() {
 
     <div class="card" data-wizard-panel="2" hidden>
       <h2>Step 2 — Ask a question</h2>
-      <ol class="instr">
-        <li>Type a clear question about the material you uploaded (at least 5 characters).</li>
-        <li>The pipeline runs guardrails, then <strong>Researcher</strong> (RAG), <strong>Writer</strong>, and <strong>Reviewer</strong>.</li>
-        <li>Watch the live agent indicator below while processing runs.</li>
-      </ol>
+      <details class="fold fold-compact">
+        <summary>What happens when you run?</summary>
+        <ol class="instr">
+          <li>Guardrails and optional semantic cache</li>
+          <li><strong>Researcher</strong> (RAG) → <strong>Writer</strong> → <strong>Reviewer</strong></li>
+          <li>Revision or corrective RAG loops if needed; human approval when score is low (dev: always)</li>
+        </ol>
+      </details>
       <textarea id="question" rows="3" placeholder="e.g. What is system prompt design and why does it matter?"></textarea>
       <label style="display:flex;gap:0.4rem;align-items:center;margin:0.75rem 0;font-size:0.85rem;color:var(--muted)">
         <input type="checkbox" id="skipCache" checked /> Fresh run (skip semantic cache — recommended after upload)
       </label>
-      <div class="agent-track" id="agentTrack">${agentTrack}</div>
-      <p class="agent-live" id="runBanner" hidden><span class="pulse"></span> <span id="agentLiveLabel">Running…</span></p>
+      <p class="run-hint-bar">Agent progress appears in the <strong>Multi-agent pipeline</strong> panel above while the run is active.</p>
       <button class="btn" id="runResearchBtn">Run research</button>
       <button class="btn secondary" id="wizardBack1" style="margin-left:0.5rem">← Back</button>
     </div>
 
     <div class="card" data-wizard-panel="3" hidden>
       <h2>Step 3 — Results</h2>
-      <p class="hint">Source, tokens, eval scores, and full agent outputs from the completed run.</p>
+      <div id="resultStatusBanner" class="result-status status-pill idle" hidden>—</div>
+      <p class="hint">Report and agent outputs from this run. Use tabs for brief, reviewer JSON, and run summary.</p>
       <div class="stats" id="summaryStats"></div>
       <div class="result-tabs">
         <button type="button" class="tab-btn active" data-tab="report">Report</button>
@@ -567,6 +859,8 @@ function bindFlow() {
     wizard.activeRunId = null;
     hideHitlPanel();
     lastResult = null;
+    const log = document.getElementById("activityLog");
+    if (log) log.innerHTML = "";
     setWizardStep(2);
     document.getElementById("question").value = "";
     const t = document.querySelector("[data-wizard-panel='3'] h2");
@@ -587,25 +881,22 @@ function bindFlow() {
     hideHitlPanel();
     const btn = document.getElementById("runResearchBtn");
     btn.disabled = true;
-    highlightAgentPhase("STARTING");
-    document.getElementById("runBanner").hidden = false;
-    document.getElementById("agentLiveLabel").textContent = "Starting pipeline…";
-
     const onResearchDone = async (status) => {
       if (wizard.activeRunId !== status.runId) return;
       stopPolling();
       btn.disabled = false;
-      clearRunBannerAndAgents();
       if (status.error) {
+        endRunUi("failed", status.error);
         toast(status.error, true);
         return;
       }
       setWizardStep(3);
       renderResultPanels(status.result);
+      finishRunCockpit(status.result, status.runId);
       if (status.result?.status === "AWAITING_APPROVAL") {
-        toast("Action required: use the Human approval bar above the steps");
+        toast("Approve or reject in the yellow bar above");
       } else {
-        hideHitlPanel();
+        if (status.result?.status !== "AWAITING_APPROVAL") hideHitlPanel();
         toast(status.result?.status === "NO_DATA"
           ? "No grounded answer — check Report/Brief"
           : "Research complete");
@@ -618,6 +909,7 @@ function bindFlow() {
         body: JSON.stringify({ question, skipCache: document.getElementById("skipCache").checked }),
       });
       wizard.activeRunId = runId;
+      beginRunUi(runId, "Guardrails…");
       openRunEvents(runId);
       await pollRun(runId, { stopPolling, onComplete: onResearchDone, onlyIfActive: true });
       wizard.pollTimer = setInterval(() => pollRun(runId, {
@@ -640,12 +932,10 @@ function bindFlow() {
 function mountWorkflow() {
   currentPanel = "workflow";
   document.getElementById("pageTitle").textContent = "Workflow";
+  const sub = document.getElementById("pageSubtitle");
+  if (sub) sub.textContent = PAGE_SUBTITLES.workflow;
   stopPolling();
   stopWfPolling();
-
-  const agentTrack = agentPhases.map((a) =>
-    `<div class="agent" data-agent="${a.key}">${a.label}</div>`
-  ).join("");
 
   document.getElementById("panels").innerHTML = `
     <nav class="wizard-nav" aria-label="Workflow steps">
@@ -666,11 +956,14 @@ function mountWorkflow() {
 
     <div class="card" data-wf-panel="2" hidden>
       <h2>Step 2 — Run durable workflow</h2>
-      <ol class="instr">
-        <li>Enter your research question (same as Research flow).</li>
-        <li>Click <strong>Start workflow</strong> — you get a workflow ID and live agent progress.</li>
-        <li>To re-run an existing workflow, enter its ID and click <strong>Resume workflow</strong>.</li>
-      </ol>
+      <details class="fold fold-compact" open>
+        <summary>How this differs from Research flow</summary>
+        <ol class="instr">
+          <li>Same agent graph, but every step is persisted with a <strong>workflow ID</strong> and Postgres audit.</li>
+          <li><strong>Human approval</strong> and <strong>corrective RAG</strong> loops are resumable via LangGraph checkpoints.</li>
+          <li>Use <strong>Resume</strong> only for interrupted runs — not after approval or completion.</li>
+        </ol>
+      </details>
       <label class="field-label" for="wfQuestion">Question</label>
       <textarea id="wfQuestion" rows="3" placeholder="Same question style as Research flow…"></textarea>
       <label style="display:flex;gap:0.4rem;align-items:center;margin:0.75rem 0;font-size:0.85rem;color:var(--muted)">
@@ -686,15 +979,15 @@ function mountWorkflow() {
           <button class="btn secondary" id="wfResumeBtn">Resume workflow</button>
         </div>
       </div>
-      <div class="agent-track">${agentTrack}</div>
-      <p class="agent-live" id="runBanner" hidden><span class="pulse"></span> <span id="agentLiveLabel">Running…</span></p>
+      <p class="run-hint-bar">Live agents and activity log appear in <strong>Multi-agent pipeline</strong> above.</p>
       <button class="btn" id="wfStartBtn">Start workflow</button>
       <button class="btn secondary" id="wfBack1" style="margin-left:0.5rem">← Back</button>
     </div>
 
     <div class="card" data-wf-panel="3" hidden>
       <h2>Step 3 — Results &amp; database audit</h2>
-      <p class="hint">Pipeline output plus Postgres audit entries for workflow <strong id="wfIdLabel">—</strong>.</p>
+      <div id="resultStatusBanner" class="result-status status-pill idle" hidden>—</div>
+      <p class="hint">Workflow <strong id="wfIdLabel">—</strong> — report, audit trail, and graph-state chat below.</p>
       <div class="stats" id="summaryStats"></div>
       <div class="result-tabs">
         <button type="button" class="tab-btn active" data-tab="report">Report</button>
@@ -777,8 +1070,8 @@ function bindWorkflow() {
       stopWfPolling();
       document.getElementById("wfStartBtn").disabled = false;
       document.getElementById("wfResumeBtn").disabled = false;
-      clearRunBannerAndAgents();
       if (status.error) {
+        endRunUi("failed", status.error);
         toast(status.error, true);
         return;
       }
@@ -793,8 +1086,9 @@ function bindWorkflow() {
       renderResultPanels(status.result, extra);
       await loadWorkflowAudit(workflowId);
       showContentTab("report");
+      finishRunCockpit(status.result, runId);
       if (status.result?.status === "AWAITING_APPROVAL") {
-        toast("Action required: use the Human approval bar above the steps");
+        toast("Approve or reject in the yellow bar above");
       } else {
         toast("Workflow complete");
         hideHitlPanel();
@@ -822,8 +1116,6 @@ function bindWorkflow() {
     hideHitlPanel();
     document.getElementById("wfStartBtn").disabled = true;
     document.getElementById("wfResumeBtn").disabled = true;
-    document.getElementById("runBanner").hidden = false;
-    highlightAgentPhase("STARTING");
     try {
       const { workflowId, runId } = await api("/api/workflow/runs", {
         method: "POST",
@@ -832,9 +1124,10 @@ function bindWorkflow() {
           skipCache: document.getElementById("wfSkipCache").checked,
         }),
       });
-    wfWizard.activeRunId = runId;
-    openRunEvents(runId);
-    await beginPoll(workflowId, runId);
+      wfWizard.activeRunId = runId;
+      beginRunUi(runId, "Workflow starting…");
+      openRunEvents(runId);
+      await beginPoll(workflowId, runId);
     } catch (e) {
       document.getElementById("wfStartBtn").disabled = false;
       document.getElementById("wfResumeBtn").disabled = false;
@@ -887,6 +1180,7 @@ function bindWorkflow() {
     try {
       const { workflowId, runId } = await api(`/api/workflow/${id}/resume-run`, { method: "POST" });
       wfWizard.activeRunId = runId;
+      beginRunUi(runId, "Resuming from checkpoint…");
       document.getElementById("wfQuestion").value = (await api(`/api/workflow/${workflowId}`)).workflow?.question || "";
       openRunEvents(runId);
       await beginPoll(workflowId, runId);
@@ -902,16 +1196,19 @@ function initNav() {
   const nav = document.getElementById("nav");
   nav.innerHTML = "";
   [
-    { id: "flow", label: "Research flow", mount: mountFlow },
-    { id: "workflow", label: "Workflow", mount: mountWorkflow },
+    { id: "flow", label: "Research flow", sub: "Quick KB Q&A", mount: mountFlow },
+    { id: "workflow", label: "Workflow", sub: "Audit · HITL · chat", mount: mountWorkflow },
   ].forEach((item, i) => {
     const btn = document.createElement("button");
-    btn.textContent = item.label;
+    btn.innerHTML = `${item.label}<span class="nav-sub">${item.sub}</span>`;
     btn.dataset.panel = item.id;
     if (i === 0) btn.classList.add("active");
     btn.onclick = () => {
       nav.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
+      stopPolling();
+      stopWfPolling();
+      clearRunBannerAndAgents();
       item.mount();
     };
     nav.appendChild(btn);

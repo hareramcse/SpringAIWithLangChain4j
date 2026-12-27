@@ -33,6 +33,7 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 			Map.entry("OUTPUT_CHECK", "Output moderation"),
 			Map.entry("EVAL", "Scoring answer quality"),
 			Map.entry("HUMAN_APPROVAL", "Awaiting human approval"),
+			Map.entry("HITL_RESUME", "Human decision recorded — resuming pipeline"),
 			Map.entry("DONE", "Complete"),
 			Map.entry("STARTING", "Starting…"),
 			Map.entry("FAILED", "Failed"));
@@ -67,6 +68,15 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 	public void fail(String runId, String error) {
 		runs.computeIfPresent(runId, (id, rec) -> rec.finished("FAILED", true, null, error));
 		runEvents.publishTerminal(runId, "failed", error);
+	}
+
+	/** Marks a finished run active again (e.g. graph resumes after HITL decide). */
+	public void markInProgress(String runId, String phase) {
+		if (runId == null || runId.isBlank() || phase == null || phase.isBlank()) {
+			return;
+		}
+		runs.computeIfPresent(runId, (id, rec) -> rec.withPhase(phase));
+		runEvents.publishPhase(runId, phase, label(phase));
 	}
 
 	public Optional<ResearchRunStatus> get(String runId) {
