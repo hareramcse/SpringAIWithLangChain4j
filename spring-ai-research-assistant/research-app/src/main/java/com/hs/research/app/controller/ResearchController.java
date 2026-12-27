@@ -106,7 +106,7 @@ public class ResearchController {
 
 		int chunks;
 		try {
-			chunks = documentIngestionService.ingestFile(file, category);
+			chunks = documentIngestionService.ingestFile(file, category).chunksInKnowledgeBase();
 		} catch (RuntimeException e) {
 			log.error("Ingestion failed for {}", filename, e);
 			return ResponseEntity.badRequest().body(

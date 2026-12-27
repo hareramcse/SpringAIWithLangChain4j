@@ -35,14 +35,18 @@ public class DocumentController {
 		log.info("Document upload: name={}, size={}, category={}", 
 				file.getOriginalFilename(), file.getSize(), category);
 
-		int chunks = ingestionService.ingestFile(file, category);
+		var result = ingestionService.ingestFile(file, category);
 
 		return ResponseEntity.ok(Map.of(
-				"message", "Document ingested successfully",
+				"message", result.duplicate()
+						? "Document already in knowledge base (same content)"
+						: "Document ingested successfully",
 				"filename", file.getOriginalFilename(),
-				"chunksCreated", chunks,
-				"category", category
-		));
+				"duplicate", result.duplicate(),
+				"existingSource", result.duplicate() ? result.source() : file.getOriginalFilename(),
+				"chunksCreated", result.chunksCreated(),
+				"chunksInKnowledgeBase", result.chunksInKnowledgeBase(),
+				"category", category));
 	}
 
 	/**
@@ -52,14 +56,17 @@ public class DocumentController {
 	public ResponseEntity<?> ingestText(@Valid @RequestBody IngestTextRequest request) {
 		log.info("Text ingestion: source={}, category={}", request.source(), request.category());
 
-		int chunks = ingestionService.ingestText(
-				request.text(), request.source(), request.category());
+		var result = ingestionService.ingestText(request.text(), request.source(), request.category());
 
 		return ResponseEntity.ok(Map.of(
-				"message", "Text ingested successfully",
+				"message", result.duplicate()
+						? "Text already in knowledge base (same content)"
+						: "Text ingested successfully",
 				"source", request.source(),
-				"chunksCreated", chunks,
-				"category", request.category()
-		));
+				"duplicate", result.duplicate(),
+				"existingSource", result.source(),
+				"chunksCreated", result.chunksCreated(),
+				"chunksInKnowledgeBase", result.chunksInKnowledgeBase(),
+				"category", request.category()));
 	}
 }

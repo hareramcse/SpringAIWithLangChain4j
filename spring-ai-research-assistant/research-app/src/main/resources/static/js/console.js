@@ -270,11 +270,18 @@ function bindFlow() {
     try {
       const r = await api("/api/documents/upload", { method: "POST", body: fd });
       wizard.uploadOk = true;
-      wizard.uploadInfo = { filename: file.name, chunks: r.chunksCreated };
-      document.getElementById("uploadStatus").textContent =
-        `✓ Success — ${r.chunksCreated} chunks indexed from "${file.name}". You can continue to step 2.`;
+      const chunks = r.chunksInKnowledgeBase ?? r.chunksCreated;
+      wizard.uploadInfo = { filename: file.name, chunks, duplicate: !!r.duplicate };
+      if (r.duplicate) {
+        document.getElementById("uploadStatus").textContent =
+          `✓ Already in knowledge base — same content as "${r.existingSource}" (${chunks} chunks). Continue to step 2.`;
+        toast("Duplicate content — skipped re-indexing");
+      } else {
+        document.getElementById("uploadStatus").textContent =
+          `✓ Success — ${r.chunksCreated} chunks indexed from "${file.name}". You can continue to step 2.`;
+        toast("Upload successful");
+      }
       document.getElementById("wizardToStep2").disabled = false;
-      toast("Upload successful");
     } catch (e) {
       wizard.uploadOk = false;
       document.getElementById("uploadStatus").textContent = `Upload failed: ${e.message}`;
