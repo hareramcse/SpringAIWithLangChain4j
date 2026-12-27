@@ -11,6 +11,6 @@ langchain4j:
 
 logging:
   level:
-    com.hs.spring_ai_research: DEBUG
+    com.hs.research: DEBUG
     dev.langchain4j: DEBUG
     org.bsc.langgraph4j: INFO

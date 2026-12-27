@@ -1,0 +1,61 @@
+package com.hs.research.app.controller;
+
+import java.util.List;
+
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.hs.research.workflow.service.ResumableWorkflowService;
+import com.hs.research.workflow.workflow.WorkflowAuditEntry;
+import com.hs.research.workflow.workflow.WorkflowExecution;
+
+import jakarta.validation.constraints.NotBlank;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/** Database-tracked research runs (audit + checkpoints); uses the same LangGraph pipeline as /api/research. */
+@Slf4j
+@RestController
+@RequestMapping("/api/workflow")
+@RequiredArgsConstructor
+public class WorkflowController {
+
+	private final ResumableWorkflowService workflowService;
+
+	@PostMapping("/start")
+	public ResponseEntity<?> startWorkflow(@RequestBody WorkflowRequest request) {
+		log.info("Starting workflow for: '{}'", request.question());
+		var result = workflowService.start(request.question());
+		return ResponseEntity.ok(result);
+	}
+
+	@PostMapping("/{id}/resume")
+	public ResponseEntity<?> resumeWorkflow(@PathVariable Long id) {
+		log.info("Resuming workflow: {}", id);
+		ResumableWorkflowService.WorkflowResult result = workflowService.resume(id);
+		return ResponseEntity.ok(result);
+	}
+
+	@GetMapping("/{id}/status")
+	public ResponseEntity<?> getStatus(@PathVariable Long id) {
+		WorkflowExecution execution = workflowService.getStatus(id);
+		if (execution == null) {
+			return ResponseEntity.notFound().build();
+		}
+		return ResponseEntity.ok(execution);
+	}
+
+	@GetMapping("/{id}/audit")
+	public ResponseEntity<?> getAuditTrail(@PathVariable Long id) {
+		List<WorkflowAuditEntry> trail = workflowService.getAuditTrail(id);
+		return ResponseEntity.ok(trail);
+	}
+
+	record WorkflowRequest(@NotBlank String question) {}
+}

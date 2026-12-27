@@ -33,7 +33,7 @@ management:
 logging:
   level:
     root: WARN
-    com.hs.spring_ai_research: INFO
+    com.hs.research: INFO
     org.bsc.langgraph4j: WARN
 
 app:

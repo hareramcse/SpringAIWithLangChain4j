@@ -127,7 +127,7 @@
 				<artifactId>spring-boot-maven-plugin</artifactId>
 				<configuration>
 					<skip>false</skip>
-					<mainClass>com.hs.spring_ai_research.SpringAiResearchApplication</mainClass>
+					<mainClass>com.hs.research.app.SpringAiResearchApplication</mainClass>
 					<excludes>
 						<exclude>
 							<groupId>org.projectlombok</groupId>

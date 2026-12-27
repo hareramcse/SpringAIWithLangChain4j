@@ -17,22 +17,24 @@ mvn -pl research-app spring-boot:run
 | http://localhost:8080/docs.html | In-app architecture & API notes |
 | http://localhost:8080/swagger-ui.html | OpenAPI UI (`OpenApiConfig`) |
 
-**Runnable module:** `research-app` only (`SpringAiResearchApplication`, `scanBasePackages = com.hs.spring_ai_research`).
+**Runnable module:** `research-app` only (`SpringAiResearchApplication`, `scanBasePackages = com.hs.research`).
 
 ---
 
 ## Maven modules
 
-| Module | Responsibility | Main packages / entry types |
-|--------|----------------|-----------------------------|
-| `research-app` | HTTP API, Spring config, static UI, prod filter | `controller/*`, `application/ResearchExecutionService`, `config/*` |
-| `research-agents` | LangGraph4j graph, agents, ingestion helpers, tools | `graph/ResearchPipelineGraphFactory`, `agent/*`, `service/DocumentIngestionService` |
-| `research-rag` | Hybrid RAG, chunking, data pipeline | `rag/AdvancedRagService`, `data/DataPipelineService` |
-| `research-workflow` | JPA workflow execution + audit (same pipeline as research) | `workflow/ResumableWorkflowService`, `WorkflowStateMachine` |
-| `research-safety` | Guardrails, security audit, tenant hook | `guardrails/GuardrailChain`, `security/*` |
-| `research-eval` | Dokimos evaluators, gold data, DX prompts, model strategy | `evaluation/*`, `dx/*`, `strategy/*` |
-| `research-infra` | Semantic cache, routing, constraints, failure helpers | `cache/SemanticCacheService`, `routing/*`, `constraints/*`, `failure/*` |
-| `research-common` | DTOs, exceptions, cost/trace | `dto/*`, `observability/CostTracker`, `observability/TraceInterceptor` |
+Java base package per module: **`com.hs.research.<module-id>`** (matches the Maven artifact after `research-`), with `service` / `service.impl` for Spring services.
+
+| Module | Package root | Responsibility |
+|--------|--------------|----------------|
+| `research-app` | `com.hs.research.app` | HTTP API, Spring config, static UI, prod filter |
+| `research-agents` | `com.hs.research.agents` | LangGraph4j graph, agents, ingestion, tools |
+| `research-rag` | `com.hs.research.rag` | Hybrid RAG (`rag.*`), data pipeline (`data.*`), RAG services |
+| `research-workflow` | `com.hs.research.workflow` | JPA workflow execution + audit |
+| `research-safety` | `com.hs.research.safety` | Guardrails, security audit, tenant hook |
+| `research-eval` | `com.hs.research.eval` | Dokimos evaluators, gold data, DX prompts, benchmarks |
+| `research-infra` | `com.hs.research.infra` | Semantic cache, routing, constraints, failure helpers |
+| `research-common` | `com.hs.research.common` | Shared DTOs, exceptions, cost/trace |
 
 ---
 
@@ -79,7 +81,7 @@ Client → ResearchController
 | JSON research | Question + optional `skipCache` | `ResearchController` → `ResearchExecutionService` → `OrchestratorService` |
 | Research with file upload | Multipart `file`, optional `question`, `category`, `skipCache` | `ResearchController.researchWithDocument()`, console **Research** tab |
 | Research response DTO | Status, report, review, brief, metadata (incl. upload info) | `research-common` → `ResearchResponse` |
-| Pipeline runner (shared) | Guardrails + cache + graph + output check | `research-app` → `application/ResearchExecutionService.java` |
+| Pipeline runner (shared) | Guardrails + cache + graph + output check | `research-app` → `service/impl/ResearchExecutionServiceImpl.java` |
 
 ### RAG & knowledge base
 

@@ -1,0 +1,54 @@
+package com.hs.research.app.controller;
+
+import java.util.Map;
+
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.hs.research.agents.agent.HumanApprovalGate;
+import com.hs.research.agents.agent.HumanApprovalGate.PendingApproval;
+
+import lombok.RequiredArgsConstructor;
+
+/** Human approval queue for borderline LangGraph pipeline results (in-memory; swap for persistent store in prod). */
+@RestController
+@RequestMapping("/api/approvals")
+@RequiredArgsConstructor
+public class ApprovalController {
+
+	private final HumanApprovalGate approvalGate;
+
+	@GetMapping
+	public ResponseEntity<Map<String, PendingApproval>> getAllPending() {
+		return ResponseEntity.ok(approvalGate.getAllPending());
+	}
+
+	@GetMapping("/{pipelineId}")
+	public ResponseEntity<?> getStatus(@PathVariable String pipelineId) {
+		PendingApproval approval = approvalGate.getStatus(pipelineId);
+		if (approval == null) {
+			return ResponseEntity.notFound().build();
+		}
+		return ResponseEntity.ok(approval);
+	}
+
+	@PostMapping("/{pipelineId}/decide")
+	public ResponseEntity<?> decide(
+			@PathVariable String pipelineId,
+			@RequestBody DecisionRequest request) {
+		PendingApproval result = approvalGate.decide(
+				pipelineId, request.approved(), request.feedback());
+		if (result == null) {
+			return ResponseEntity.notFound().build();
+		}
+		return ResponseEntity.ok(result);
+	}
+
+	public record DecisionRequest(boolean approved, String feedback) {}
+}
