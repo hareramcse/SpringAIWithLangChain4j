@@ -13,6 +13,7 @@ import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.StateGraph;
 import org.bsc.langgraph4j.checkpoint.BaseCheckpointSaver;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.hs.research.agents.agent.HumanApprovalGate;
@@ -33,8 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 public class ResearchPipelineGraphFactory {
 
-	static final int MAX_REVISION_CYCLES = 2;
-	static final double HUMAN_REVIEW_THRESHOLD = 6.0;
+	public static final int MAX_REVISION_CYCLES = 2;
 
 	private static final String NODE_RESEARCHER = "researcher";
 	private static final String NODE_WRITER = "writer";
@@ -43,7 +43,8 @@ public class ResearchPipelineGraphFactory {
 	private static final String NODE_FINISH_NO_DATA = "finish_no_data";
 	private static final String NODE_FINALIZE_COMPLETED = "finalize_completed";
 	private static final String NODE_FINALIZE_PARTIAL = "finalize_partial";
-	private static final String NODE_HUMAN_APPROVAL = "human_approval";
+	public static final String HUMAN_APPROVAL_NODE = "human_approval";
+	private static final String NODE_HUMAN_APPROVAL = HUMAN_APPROVAL_NODE;
 
 	private final ResearcherAgent researcherAgent;
 	private final WriterAgent writerAgent;
@@ -51,6 +52,8 @@ public class ResearchPipelineGraphFactory {
 	private final HumanApprovalGate approvalGate;
 	private final PipelineProgressCallback progress;
 	private final BaseCheckpointSaver checkpointSaver;
+	private final double humanReviewThreshold;
+	private final boolean forceHitlPause;
 
 	private volatile CompiledGraph<ResearchPipelineState> compiledGraph;
 
@@ -60,13 +63,21 @@ public class ResearchPipelineGraphFactory {
 			ReviewerAgent reviewerAgent,
 			HumanApprovalGate approvalGate,
 			@Autowired(required = false) PipelineProgressCallback progress,
-			@Autowired(required = false) BaseCheckpointSaver checkpointSaver) {
+			@Autowired(required = false) BaseCheckpointSaver checkpointSaver,
+			@Value("${app.hitl.review-score-threshold:6.0}") double humanReviewThreshold,
+			@Value("${app.hitl.force-pause:false}") boolean forceHitlPause) {
 		this.researcherAgent = researcherAgent;
 		this.writerAgent = writerAgent;
 		this.reviewerAgent = reviewerAgent;
 		this.approvalGate = approvalGate;
 		this.progress = progress != null ? progress : PipelineProgressCallback.NOOP;
 		this.checkpointSaver = checkpointSaver;
+		this.humanReviewThreshold = humanReviewThreshold;
+		this.forceHitlPause = forceHitlPause;
+	}
+
+	public double humanReviewThreshold() {
+		return humanReviewThreshold;
 	}
 
 	public CompiledGraph<ResearchPipelineState> compiledGraph() throws GraphStateException {
@@ -77,7 +88,8 @@ public class ResearchPipelineGraphFactory {
 				if (graph == null) {
 					CompileConfig.Builder compile = CompileConfig.builder();
 					if (checkpointSaver != null) {
-						compile.checkpointSaver(checkpointSaver);
+						compile.checkpointSaver(checkpointSaver)
+								.interruptBefore(NODE_HUMAN_APPROVAL);
 					}
 					compiledGraph = graph = buildGraph().compile(compile.build());
 				}
@@ -110,7 +122,10 @@ public class ResearchPipelineGraphFactory {
 				.addEdge(NODE_FINISH_NO_DATA, END)
 				.addEdge(NODE_FINALIZE_COMPLETED, END)
 				.addEdge(NODE_FINALIZE_PARTIAL, END)
-				.addEdge(NODE_HUMAN_APPROVAL, END);
+				.addConditionalEdges(NODE_HUMAN_APPROVAL, edge_async(this::routeAfterHumanApproval), Map.of(
+						"approved", NODE_FINALIZE_COMPLETED,
+						"rejected", NODE_REVISER,
+						"pending", END));
 	}
 
 	private void emitPhase(ResearchPipelineState state, String phase) {
@@ -157,11 +172,30 @@ public class ResearchPipelineGraphFactory {
 	private Map<String, Object> reviserNode(ResearchPipelineState state) {
 		emitPhase(state, "REVISER");
 		log.info("LangGraph node '{}'", NODE_REVISER);
-		String revised = writerAgent.reviseReport(state.report(), state.reviewJson(), state.kbContext());
-		return Map.of(
-				ResearchPipelineState.REPORT, revised,
-				ResearchPipelineState.REVISION_CYCLES, state.revisionCycles() + 1,
-				ResearchPipelineState.TOTAL_AGENT_CALLS, state.totalAgentCalls() + 1);
+		String reviewFeedback = buildRevisionFeedback(state);
+		String revised = writerAgent.reviseReport(state.report(), reviewFeedback, state.kbContext());
+		Map<String, Object> updates = new HashMap<>();
+		updates.put(ResearchPipelineState.REPORT, revised);
+		updates.put(ResearchPipelineState.REVISION_CYCLES, state.revisionCycles() + 1);
+		updates.put(ResearchPipelineState.TOTAL_AGENT_CALLS, state.totalAgentCalls() + 1);
+		updates.put(ResearchPipelineState.HUMAN_APPROVAL_DECISION, "");
+		updates.put(ResearchPipelineState.APPROVAL_PIPELINE_ID, "");
+		updates.put(ResearchPipelineState.HUMAN_FEEDBACK, "");
+		return updates;
+	}
+
+	private static String buildRevisionFeedback(ResearchPipelineState state) {
+		String human = state.humanFeedback();
+		String automated = state.reviewJson();
+		if (human == null || human.isBlank()) {
+			return automated != null ? automated : "Improve the report quality and grounding.";
+		}
+		StringBuilder sb = new StringBuilder();
+		sb.append("Human reviewer rejected this draft.\n\n## Human feedback\n").append(human.trim());
+		if (automated != null && !automated.isBlank()) {
+			sb.append("\n\n## Automated reviewer notes\n").append(automated);
+		}
+		return sb.toString();
 	}
 
 	private Map<String, Object> finishNoDataNode(ResearchPipelineState state) {
@@ -183,17 +217,47 @@ public class ResearchPipelineGraphFactory {
 	}
 
 	private Map<String, Object> humanApprovalNode(ResearchPipelineState state) {
+		String decision = state.humanApprovalDecision();
+		if (decision != null && !decision.isBlank()) {
+			String pipelineId = state.approvalPipelineId();
+			log.info("LangGraph node '{}': applying human decision {}", NODE_HUMAN_APPROVAL, decision);
+			if ("APPROVED".equals(decision)) {
+				return Map.of(
+						ResearchPipelineState.STATUS, "COMPLETED",
+						ResearchPipelineState.APPROVAL_PIPELINE_ID, pipelineId != null ? pipelineId : "");
+			}
+			if ("REJECTED".equals(decision)) {
+				log.info("LangGraph node '{}': human rejected — routing to reviser", NODE_HUMAN_APPROVAL);
+				return Map.of(ResearchPipelineState.STATUS, "IN_REVISION");
+			}
+		}
+		// No checkpoint interrupt (tests / no saver): legacy synchronous queue
 		String pipelineId = approvalGate.submitForApproval(
 				state.question(),
 				state.report(),
 				state.reviewJson(),
 				state.overallScore(),
 				"Review score (" + state.overallScore()
-						+ ") below threshold (" + HUMAN_REVIEW_THRESHOLD + ")");
+						+ ") below threshold (" + humanReviewThreshold + ")",
+				null);
 		log.info("LangGraph node '{}': pipelineId={}", NODE_HUMAN_APPROVAL, pipelineId);
 		return Map.of(
 				ResearchPipelineState.STATUS, "AWAITING_APPROVAL",
 				ResearchPipelineState.APPROVAL_PIPELINE_ID, pipelineId);
+	}
+
+	private String routeAfterHumanApproval(ResearchPipelineState state) {
+		String decision = state.humanApprovalDecision();
+		if ("APPROVED".equals(decision)) {
+			return "approved";
+		}
+		if ("REJECTED".equals(decision)) {
+			return "rejected";
+		}
+		if ("AWAITING_APPROVAL".equals(state.status())) {
+			return "pending";
+		}
+		return "pending";
 	}
 
 	private String routeAfterResearch(ResearchPipelineState state) {
@@ -205,22 +269,33 @@ public class ResearchPipelineGraphFactory {
 	}
 
 	private String routeAfterReview(ResearchPipelineState state) {
+		if (forceHitlPause) {
+			log.warn("HITL force-pause enabled — routing to human approval (dev/test)");
+			return "human";
+		}
 		String verdict = state.verdict();
-		if ("PASS".equals(verdict)) {
+		double score = state.overallScore();
+		if ("PASS".equals(verdict) && score > humanReviewThreshold) {
+			log.info("Reviewer route: pass (verdict=PASS, score={} > threshold={})", score,
+					humanReviewThreshold);
 			return "pass";
 		}
 		if ("NEEDS_REVISION".equals(verdict) && state.revisionCycles() < MAX_REVISION_CYCLES) {
+			log.info("Reviewer route: revise (cycle {}/{})", state.revisionCycles(), MAX_REVISION_CYCLES);
 			return "revise";
 		}
 		if (needsHumanApproval(state)) {
+			log.info("Reviewer route: human (verdict={}, score={}, threshold={})", verdict, score,
+					humanReviewThreshold);
 			return "human";
 		}
+		log.info("Reviewer route: partial (verdict={}, score={})", verdict, score);
 		return "partial";
 	}
 
+	/** Uses in-graph Reviewer score (not Dokimos post-run eval). */
 	private boolean needsHumanApproval(ResearchPipelineState state) {
-		return state.overallScore() > 0
-				&& state.overallScore() < HUMAN_REVIEW_THRESHOLD
-				&& !"PASS".equals(state.verdict());
+		double score = state.overallScore();
+		return score > 0 && score <= humanReviewThreshold;
 	}
 }

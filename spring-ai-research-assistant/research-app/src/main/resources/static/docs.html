@@ -92,7 +92,8 @@
           <li><code>POST /api/research/with-document</code> — multipart: <code>file</code>, optional <code>question</code>, <code>category</code>, <code>skipCache</code></li>
           <li><code>POST /api/workflow/start</code> — same LangGraph run plus DB audit</li>
           <li><code>POST /api/workflow/{id}/resume</code> — re-runs pipeline for the stored question</li>
-          <li><code>GET /api/approvals</code> — human approval queue (in-memory)</li>
+          <li><code>GET /api/approvals</code> — human approval queue (PostgreSQL)</li>
+          <li><code>POST /api/approvals/{id}/decide</code> — approve/reject and resume LangGraph from checkpoint</li>
         </ul>
         <h3>Knowledge</h3>
         <ul>

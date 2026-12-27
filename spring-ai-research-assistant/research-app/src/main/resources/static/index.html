@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>AI Research Assistant</title>
-  <link rel="stylesheet" href="/css/console.css" />
+  <link rel="stylesheet" href="/css/console.css?v=hitl3" />
 </head>
 <body>
   <aside class="sidebar">
@@ -31,8 +31,20 @@
       <h1 id="pageTitle">Research flow</h1>
       <span id="healthBadge" class="badge">checking…</span>
     </header>
+    <section class="hitl-panel hitl-dock" id="hitlPanel" hidden>
+      <h3>Human approval</h3>
+      <p class="hint" id="hitlStepHint">
+        Pipeline <strong id="hitlPipelineId">—</strong> is waiting for your decision.
+      </p>
+      <label class="field-label" for="hitlFeedback">Feedback (optional)</label>
+      <textarea id="hitlFeedback" rows="2" placeholder="Reason for approve / reject…"></textarea>
+      <div class="hitl-actions">
+        <button type="button" class="btn" id="hitlApproveBtn">Approve report</button>
+        <button type="button" class="btn danger" id="hitlRejectBtn">Reject</button>
+      </div>
+    </section>
     <div id="panels" class="panels"></div>
   </main>
-  <script src="/js/console.js"></script>
+  <script src="/js/console.js?v=hitl3"></script>
 </body>
 </html>

@@ -6,27 +6,45 @@ import java.util.Optional;
 
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphInput;
+import org.bsc.langgraph4j.GraphResult;
 import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.RunnableConfig;
+import org.bsc.langgraph4j.action.InterruptionMetadata;
 import org.bsc.langgraph4j.state.StateSnapshot;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import com.hs.research.agents.agent.HumanApprovalGate;
+import com.hs.research.agents.agent.HumanApprovalGate.ApprovalStatus;
+import com.hs.research.agents.agent.HumanApprovalGate.PendingApproval;
 import com.hs.research.agents.graph.ResearchPipelineGraphFactory;
 import com.hs.research.agents.graph.ResearchPipelineState;
 import com.hs.research.agents.service.OrchestratorService;
 import com.hs.research.common.observability.CostTracker;
+import com.hs.research.common.progress.PipelineProgressCallback;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class OrchestratorServiceImpl implements OrchestratorService {
 
 	private final CostTracker costTracker;
 	private final ResearchPipelineGraphFactory graphFactory;
+	private final HumanApprovalGate approvalGate;
+	private final PipelineProgressCallback progress;
+
+	public OrchestratorServiceImpl(
+			CostTracker costTracker,
+			ResearchPipelineGraphFactory graphFactory,
+			HumanApprovalGate approvalGate,
+			@Autowired(required = false) PipelineProgressCallback progress) {
+		this.costTracker = costTracker;
+		this.graphFactory = graphFactory;
+		this.approvalGate = approvalGate;
+		this.progress = progress != null ? progress : PipelineProgressCallback.NOOP;
+	}
 
 	@Override
 	public OrchestratorResult execute(String question) {
@@ -59,11 +77,19 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 				}
 			}
 
-			ResearchPipelineState finalState = graph
-					.invoke(input, config)
-					.orElseThrow(() -> new IllegalStateException("LangGraph returned empty state"));
-
+			GraphResult graphResult = graph.invokeSync(input, config);
 			long duration = System.currentTimeMillis() - startTime;
+
+			if (graphResult.isInterruptionMetadata()) {
+				InterruptionMetadata<ResearchPipelineState> interrupt = graphResult.asInterruptionMetadata();
+				OrchestratorResult awaiting = handleHumanApprovalInterrupt(
+						interrupt.state(), graphThreadId, runId, duration);
+				log.info("=== LangGraph4j Orchestrator PAUSED for human approval: pipelineId={} ===",
+						awaiting.approvalPipelineId());
+				return awaiting;
+			}
+
+			ResearchPipelineState finalState = requireState(graphResult);
 			log.info(
 					"=== LangGraph4j Orchestrator END: resumed={}, status={}, agents={}, revisions={}, duration={}ms ===",
 					resumed, finalState.status(), finalState.totalAgentCalls(), finalState.revisionCycles(), duration);
@@ -74,6 +100,88 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 		} finally {
 			costTracker.endTrace(traceId);
 		}
+	}
+
+	@Override
+	public OrchestratorResult resumeHumanApproval(String pipelineId, boolean approved, String feedback) {
+		PendingApproval pending = approvalGate.getStatus(pipelineId);
+		if (pending == null) {
+			throw new IllegalArgumentException("Approval not found: " + pipelineId);
+		}
+		if (pending.status() != ApprovalStatus.PENDING) {
+			throw new IllegalStateException("Approval " + pipelineId + " is already " + pending.status());
+		}
+		if (!StringUtils.hasText(pending.graphThreadId())) {
+			approvalGate.decide(pipelineId, approved, feedback);
+			throw new IllegalStateException(
+					"No graph checkpoint for approval " + pipelineId + " — cannot resume LangGraph");
+		}
+
+		String traceId = costTracker.startTrace("research-pipeline-hitl-resume");
+		long startTime = System.currentTimeMillis();
+		try {
+			approvalGate.decide(pipelineId, approved, feedback);
+			CompiledGraph<ResearchPipelineState> graph = graphFactory.compiledGraph();
+			RunnableConfig config = runnableConfig(pending.graphThreadId());
+			Map<String, Object> updates = new HashMap<>();
+			updates.put(ResearchPipelineState.HUMAN_APPROVAL_DECISION, approved ? "APPROVED" : "REJECTED");
+			updates.put(ResearchPipelineState.APPROVAL_PIPELINE_ID, pipelineId);
+			if (StringUtils.hasText(feedback)) {
+				updates.put(ResearchPipelineState.HUMAN_FEEDBACK, feedback.trim());
+			}
+
+			GraphResult graphResult = graph.invokeSync(GraphInput.resume(updates), config);
+			if (graphResult.isInterruptionMetadata()) {
+				InterruptionMetadata<ResearchPipelineState> interrupt = graphResult.asInterruptionMetadata();
+				long duration = System.currentTimeMillis() - startTime;
+				log.info("Human rejection loop — paused again for approval after revision");
+				return handleHumanApprovalInterrupt(
+						interrupt.state(), pending.graphThreadId(), null, duration);
+			}
+			ResearchPipelineState finalState = requireState(graphResult);
+			long duration = System.currentTimeMillis() - startTime;
+			log.info("Human approval resume for {} -> status={}", pipelineId, finalState.status());
+			return toOrchestratorResult(finalState, duration);
+		} catch (GraphStateException e) {
+			throw new IllegalStateException("Failed to resume graph after human approval", e);
+		} finally {
+			costTracker.endTrace(traceId);
+		}
+	}
+
+	private OrchestratorResult handleHumanApprovalInterrupt(
+			ResearchPipelineState state, String graphThreadId, String runId, long durationMs) {
+		if (runId != null && !runId.isBlank()) {
+			progress.onPhase(runId, "HUMAN_APPROVAL");
+		}
+		String reason = "Review score (" + state.overallScore() + ") below threshold ("
+				+ graphFactory.humanReviewThreshold() + ")";
+		String pipelineId = approvalGate.submitForApproval(
+				state.question(),
+				state.report(),
+				state.reviewJson(),
+				state.overallScore(),
+				reason,
+				graphThreadId);
+		return new OrchestratorResult(
+				"AWAITING_APPROVAL",
+				state.report(),
+				state.reviewJson(),
+				state.researchBrief(),
+				new PipelineMetadata(
+						state.totalAgentCalls(),
+						state.revisionCycles(),
+						state.researcherConfidence(),
+						durationMs),
+				pipelineId);
+	}
+
+	private static ResearchPipelineState requireState(GraphResult graphResult) {
+		ResearchPipelineState state = graphResult.asState();
+		if (state == null) {
+			throw new IllegalStateException("LangGraph returned empty state");
+		}
+		return state;
 	}
 
 	private static boolean hasPendingWork(StateSnapshot<ResearchPipelineState> snapshot) {

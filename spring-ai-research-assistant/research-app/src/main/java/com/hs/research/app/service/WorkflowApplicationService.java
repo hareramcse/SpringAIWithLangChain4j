@@ -148,7 +148,11 @@ public class WorkflowApplicationService {
 					"Pipeline finished: " + response.status());
 			stateMachine.savePipelineResult(workflowId, response.status(), writeCheckpoint(response));
 
-			runRegistry.complete(runId, response);
+			if ("AWAITING_APPROVAL".equals(response.status())) {
+				runRegistry.completeAwaitingApproval(runId, response);
+			} else {
+				runRegistry.complete(runId, response);
+			}
 		} catch (Exception e) {
 			if (applicationShuttingDown.get()) {
 				abortForShutdown(workflowId, runId);

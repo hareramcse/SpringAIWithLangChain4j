@@ -56,6 +56,10 @@ app:
   langgraph:
     checkpoint:
       enabled: true
+  hitl:
+    # In-graph Reviewer overallScore (0–10); below this → human approval (unless strong PASS only when score >= threshold)
+    review-score-threshold: 6.0
+    force-pause: false
   cache:
     enabled: false
     table: semantic_cache

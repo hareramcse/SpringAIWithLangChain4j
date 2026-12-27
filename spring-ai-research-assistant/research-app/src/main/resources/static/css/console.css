@@ -1,3 +1,22 @@
+.hitl-panel {
+  border: 1px solid var(--warn);
+  background: rgba(240, 180, 41, 0.08);
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+  margin: 0 0 1rem;
+  position: relative;
+  z-index: 5;
+  pointer-events: auto;
+}
+.hitl-dock {
+  margin: 0 1.5rem 0.75rem;
+}
+.hitl-dock[hidden] { display: none !important; }
+.hitl-actions .btn { pointer-events: auto; position: relative; z-index: 1; }
+.hitl-panel h3 { margin: 0 0 0.5rem; font-size: 1rem; color: var(--warn); }
+.hitl-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
+.hitl-panel textarea { width: 100%; margin-top: 0.35rem; }
+
 :root {
   --bg: #0f1419;
   --panel: #1a2332;
@@ -86,7 +105,9 @@ textarea { min-height: 100px; resize: vertical; font-family: inherit; }
   background: var(--accent); color: #fff; font-weight: 600; cursor: pointer;
 }
 .btn.secondary { background: #243044; color: var(--text); }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.danger { background: #5c2a2e; color: #fff; border: 1px solid var(--err); }
+.btn.danger:hover { background: #7a3338; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
 
 .hint, .muted { font-size: 0.85rem; color: var(--muted); line-height: 1.45; }
 .hint { margin: 0.35rem 0 0; }

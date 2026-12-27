@@ -72,7 +72,11 @@ public class ResearchController {
 			try {
 				ResearchResponse response = researchExecutionService.execute(
 						request.question(), request.skipCache(), null, null, runId);
-				runRegistry.complete(runId, response);
+				if ("AWAITING_APPROVAL".equals(response.status())) {
+					runRegistry.completeAwaitingApproval(runId, response);
+				} else {
+					runRegistry.complete(runId, response);
+				}
 			} catch (Exception e) {
 				log.error("Research run {} failed", runId, e);
 				runRegistry.fail(runId, e.getMessage() != null ? e.getMessage() : "Research failed");

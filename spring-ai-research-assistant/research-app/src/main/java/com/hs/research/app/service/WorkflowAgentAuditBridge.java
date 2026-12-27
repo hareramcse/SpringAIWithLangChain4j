@@ -24,7 +24,8 @@ public class WorkflowAgentAuditBridge implements PipelineProgressCallback {
 			Map.entry("REVIEWER", "Reviewer"),
 			Map.entry("REVISER", "Writer"),
 			Map.entry("OUTPUT_CHECK", "Content moderator"),
-			Map.entry("EVAL", "Quality evaluator"));
+			Map.entry("EVAL", "Quality evaluator"),
+			Map.entry("HUMAN_APPROVAL", "Human approval"));
 
 	private static final Map<String, String> PHASE_NOTES = Map.ofEntries(
 			Map.entry("GUARDRAILS", "Input moderation, injection check, PII redaction"),
@@ -34,7 +35,8 @@ public class WorkflowAgentAuditBridge implements PipelineProgressCallback {
 			Map.entry("REVIEWER", "Score report and verdict"),
 			Map.entry("REVISER", "Revise report from reviewer feedback"),
 			Map.entry("OUTPUT_CHECK", "Output moderation on final report"),
-			Map.entry("EVAL", "Dokimos RAG quality scoring"));
+			Map.entry("EVAL", "Dokimos RAG quality scoring"),
+			Map.entry("HUMAN_APPROVAL", "Paused for operator review (low reviewer score)"));
 
 	private final WorkflowRunContext runContext;
 	private final WorkflowStateMachine stateMachine;

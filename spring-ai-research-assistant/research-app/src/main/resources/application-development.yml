@@ -18,6 +18,9 @@ langchain4j:
       log-responses: true
 
 app:
+  hitl:
+    review-score-threshold: 10.0
+    force-pause: true
   cache:
     enabled: true
   rag:
