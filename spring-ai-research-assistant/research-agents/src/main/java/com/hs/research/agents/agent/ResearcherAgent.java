@@ -1,6 +1,9 @@
 package com.hs.research.agents.agent;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 
@@ -47,9 +50,16 @@ public class ResearcherAgent {
 	 * @return research brief, source list, and confidence level (HIGH / MEDIUM / LOW / NONE)
 	 */
 	public ResearchResult research(String question) {
-		log.info("Researcher Agent: starting research for '{}'", question);
+		return researchWithRetrievalQuery(question, question);
+	}
 
-		List<TextSegment> retrievedSegments = ragService.retrieve(question);
+	/**
+	 * Corrective RAG: retrieve with a reformulated query, synthesize brief for the original question.
+	 */
+	public ResearchResult researchWithRetrievalQuery(String originalQuestion, String retrievalQuery) {
+		log.info("Researcher Agent: retrieval query='{}' (question='{}')", retrievalQuery, originalQuestion);
+
+		List<TextSegment> retrievedSegments = mergeRetrieval(retrievalQuery, originalQuestion);
 
 		if (retrievedSegments.isEmpty()) {
 			log.warn("Researcher Agent: no relevant documents found");
@@ -69,14 +79,14 @@ public class ResearcherAgent {
 				%s
 
 				## User Question
-				%s""".formatted(promptHead, context, question);
+				%s""".formatted(promptHead, context, originalQuestion);
 
 		String researchBrief = powerfulModel.chat(fullPrompt);
 		log.info("Researcher Agent: completed research brief ({} chars)", researchBrief.length());
 
 		if (strictKnowledgeBaseOnly && KnowledgeBaseGrounding.isInsufficient(researchBrief)) {
 			log.warn("Researcher Agent: primary brief insufficient — retrying extractive summary from chunks");
-			researchBrief = extractiveBriefFromContext(context, question);
+			researchBrief = extractiveBriefFromContext(context, originalQuestion);
 			if (KnowledgeBaseGrounding.isInsufficient(researchBrief)) {
 				return insufficientResult(
 						"No relevant information found in the knowledge base for this question.");
@@ -105,6 +115,30 @@ public class ResearcherAgent {
 
 				Research brief:""".formatted(context, question);
 		return powerfulModel.chat(prompt);
+	}
+
+	public static boolean isFailedRetrieval(ResearchResult research) {
+		if (research == null) {
+			return true;
+		}
+		if ("NONE".equals(research.confidence())) {
+			return true;
+		}
+		return KnowledgeBaseGrounding.isInsufficient(research.brief())
+				|| (research.brief() != null && research.brief().contains("No relevant information found"));
+	}
+
+	private List<TextSegment> mergeRetrieval(String retrievalQuery, String originalQuestion) {
+		Map<String, TextSegment> deduped = new LinkedHashMap<>();
+		for (TextSegment segment : ragService.retrieve(retrievalQuery)) {
+			deduped.putIfAbsent(segment.text(), segment);
+		}
+		if (!retrievalQuery.equals(originalQuestion)) {
+			for (TextSegment segment : ragService.retrieve(originalQuestion)) {
+				deduped.putIfAbsent(segment.text(), segment);
+			}
+		}
+		return new ArrayList<>(deduped.values());
 	}
 
 	private static ResearchResult insufficientResult(String message) {

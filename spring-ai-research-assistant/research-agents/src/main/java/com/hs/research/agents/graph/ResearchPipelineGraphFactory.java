@@ -7,6 +7,7 @@ import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.bsc.langgraph4j.CompileConfig;
 import org.bsc.langgraph4j.CompiledGraph;
@@ -23,23 +24,28 @@ import com.hs.research.agents.agent.ReviewerAgent;
 import com.hs.research.agents.agent.ReviewerAgent.ReviewResult;
 import com.hs.research.agents.agent.WriterAgent;
 import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
+import com.hs.research.agents.rag.CorrectiveRagQueryBuilder;
 import com.hs.research.common.progress.PipelineProgressCallback;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
 import lombok.extern.slf4j.Slf4j;
 
-/** Compiles the Researcher → Writer → Reviewer LangGraph4j graph (revision loop + HITL branch). */
+/** Compiles Researcher → Writer → Reviewer graph (revision, corrective RAG, HITL). */
 @Slf4j
 @Component
 public class ResearchPipelineGraphFactory {
 
 	public static final int MAX_REVISION_CYCLES = 2;
 
+	private static final Pattern RETRIEVAL_GAP_ISSUE = Pattern.compile(
+			"\"type\"\\s*:\\s*\"(MISSING_INFO|UNSUPPORTED_CLAIM|HALLUCINATION)\"");
+
 	private static final String NODE_RESEARCHER = "researcher";
 	private static final String NODE_WRITER = "writer";
 	private static final String NODE_REVIEWER = "reviewer";
 	private static final String NODE_REVISER = "reviser";
+	private static final String NODE_CORRECTIVE_RAG = "corrective_rag";
 	private static final String NODE_FINISH_NO_DATA = "finish_no_data";
 	private static final String NODE_FINALIZE_COMPLETED = "finalize_completed";
 	private static final String NODE_FINALIZE_PARTIAL = "finalize_partial";
@@ -50,10 +56,12 @@ public class ResearchPipelineGraphFactory {
 	private final WriterAgent writerAgent;
 	private final ReviewerAgent reviewerAgent;
 	private final HumanApprovalGate approvalGate;
+	private final CorrectiveRagQueryBuilder correctiveRagQueryBuilder;
 	private final PipelineProgressCallback progress;
 	private final BaseCheckpointSaver checkpointSaver;
 	private final double humanReviewThreshold;
 	private final boolean forceHitlPause;
+	private final int maxRagCorrectionCycles;
 
 	private volatile CompiledGraph<ResearchPipelineState> compiledGraph;
 
@@ -62,18 +70,22 @@ public class ResearchPipelineGraphFactory {
 			WriterAgent writerAgent,
 			ReviewerAgent reviewerAgent,
 			HumanApprovalGate approvalGate,
+			CorrectiveRagQueryBuilder correctiveRagQueryBuilder,
 			@Autowired(required = false) PipelineProgressCallback progress,
 			@Autowired(required = false) BaseCheckpointSaver checkpointSaver,
 			@Value("${app.hitl.review-score-threshold:6.0}") double humanReviewThreshold,
-			@Value("${app.hitl.force-pause:false}") boolean forceHitlPause) {
+			@Value("${app.hitl.force-pause:false}") boolean forceHitlPause,
+			@Value("${app.rag.max-correction-cycles:1}") int maxRagCorrectionCycles) {
 		this.researcherAgent = researcherAgent;
 		this.writerAgent = writerAgent;
 		this.reviewerAgent = reviewerAgent;
 		this.approvalGate = approvalGate;
+		this.correctiveRagQueryBuilder = correctiveRagQueryBuilder;
 		this.progress = progress != null ? progress : PipelineProgressCallback.NOOP;
 		this.checkpointSaver = checkpointSaver;
 		this.humanReviewThreshold = humanReviewThreshold;
 		this.forceHitlPause = forceHitlPause;
+		this.maxRagCorrectionCycles = Math.max(0, maxRagCorrectionCycles);
 	}
 
 	public double humanReviewThreshold() {
@@ -104,6 +116,7 @@ public class ResearchPipelineGraphFactory {
 				.addNode(NODE_WRITER, node_async(this::writerNode))
 				.addNode(NODE_REVIEWER, node_async(this::reviewerNode))
 				.addNode(NODE_REVISER, node_async(this::reviserNode))
+				.addNode(NODE_CORRECTIVE_RAG, node_async(this::correctiveRagNode))
 				.addNode(NODE_FINISH_NO_DATA, node_async(this::finishNoDataNode))
 				.addNode(NODE_FINALIZE_COMPLETED, node_async(this::finalizeCompletedNode))
 				.addNode(NODE_FINALIZE_PARTIAL, node_async(this::finalizePartialNode))
@@ -115,16 +128,21 @@ public class ResearchPipelineGraphFactory {
 				.addEdge(NODE_WRITER, NODE_REVIEWER)
 				.addConditionalEdges(NODE_REVIEWER, edge_async(this::routeAfterReview), Map.of(
 						"pass", NODE_FINALIZE_COMPLETED,
+						"corrective", NODE_CORRECTIVE_RAG,
 						"revise", NODE_REVISER,
 						"human", NODE_HUMAN_APPROVAL,
 						"partial", NODE_FINALIZE_PARTIAL))
+				.addConditionalEdges(NODE_CORRECTIVE_RAG, edge_async(this::routeAfterCorrectiveRag), Map.of(
+						"no_data", NODE_FINISH_NO_DATA,
+						"continue", NODE_WRITER,
+						"reviser", NODE_REVISER))
 				.addEdge(NODE_REVISER, NODE_REVIEWER)
 				.addEdge(NODE_FINISH_NO_DATA, END)
 				.addEdge(NODE_FINALIZE_COMPLETED, END)
 				.addEdge(NODE_FINALIZE_PARTIAL, END)
 				.addConditionalEdges(NODE_HUMAN_APPROVAL, edge_async(this::routeAfterHumanApproval), Map.of(
 						"approved", NODE_FINALIZE_COMPLETED,
-						"rejected", NODE_REVISER,
+						"rejected", NODE_CORRECTIVE_RAG,
 						"pending", END));
 	}
 
@@ -139,6 +157,51 @@ public class ResearchPipelineGraphFactory {
 		emitPhase(state, "RESEARCHER");
 		log.info("LangGraph node '{}': question='{}'", NODE_RESEARCHER, state.question());
 		ResearchResult research = researcherAgent.research(state.question());
+		return researchUpdates(state, research);
+	}
+
+	private Map<String, Object> correctiveRagNode(ResearchPipelineState state) {
+		emitPhase(state, "RAG_CORRECT");
+		int cycle = state.ragCorrectionCycles() + 1;
+		log.info("LangGraph node '{}': cycle {}/{}", NODE_CORRECTIVE_RAG, cycle, maxRagCorrectionCycles);
+		String retrievalQuery = correctiveRagQueryBuilder.buildRetrievalQuery(
+				state.question(), state.reviewJson(), state.humanFeedback());
+		ResearchResult research = researcherAgent.researchWithRetrievalQuery(state.question(), retrievalQuery);
+
+		Map<String, Object> meta = new HashMap<>();
+		meta.put(ResearchPipelineState.RAG_CORRECTION_CYCLES, cycle);
+		meta.put(ResearchPipelineState.CORRECTIVE_RETRIEVAL_QUERY, retrievalQuery);
+		meta.put(ResearchPipelineState.CORRECTIVE_FALLBACK, "");
+		meta.put(ResearchPipelineState.HUMAN_APPROVAL_DECISION, "");
+
+		if (ResearcherAgent.isFailedRetrieval(research) && hasUsablePriorBrief(state)) {
+			log.warn("Corrective RAG did not improve retrieval — keeping prior brief, routing to reviser");
+			meta.put(ResearchPipelineState.CORRECTIVE_FALLBACK, "reviser");
+			return meta;
+		}
+
+		if (ResearcherAgent.isFailedRetrieval(research)) {
+			return meta;
+		}
+
+		Map<String, Object> updates = researchUpdates(state, research);
+		updates.putAll(meta);
+		updates.put(ResearchPipelineState.REVISION_CYCLES, 0);
+		updates.put(ResearchPipelineState.HUMAN_FEEDBACK, "");
+		return updates;
+	}
+
+	private static boolean hasUsablePriorBrief(ResearchPipelineState state) {
+		String brief = state.researchBrief();
+		if (brief == null || brief.isBlank()) {
+			return false;
+		}
+		return !"NONE".equals(state.researcherConfidence())
+				&& !KnowledgeBaseGrounding.isInsufficient(brief)
+				&& !brief.contains("No relevant information found");
+	}
+
+	private Map<String, Object> researchUpdates(ResearchPipelineState state, ResearchResult research) {
 		Map<String, Object> updates = new HashMap<>();
 		updates.put(ResearchPipelineState.RESEARCH_BRIEF, research.brief());
 		updates.put(ResearchPipelineState.RESEARCHER_CONFIDENCE, research.confidence());
@@ -227,7 +290,7 @@ public class ResearchPipelineGraphFactory {
 						ResearchPipelineState.APPROVAL_PIPELINE_ID, pipelineId != null ? pipelineId : "");
 			}
 			if ("REJECTED".equals(decision)) {
-				log.info("LangGraph node '{}': human rejected — routing to reviser", NODE_HUMAN_APPROVAL);
+				log.info("LangGraph node '{}': human rejected — routing to corrective RAG", NODE_HUMAN_APPROVAL);
 				return Map.of(ResearchPipelineState.STATUS, "IN_REVISION");
 			}
 		}
@@ -262,10 +325,19 @@ public class ResearchPipelineGraphFactory {
 
 	private String routeAfterResearch(ResearchPipelineState state) {
 		if ("NONE".equals(state.researcherConfidence())
-				|| KnowledgeBaseGrounding.isInsufficient(state.researchBrief())) {
+				|| KnowledgeBaseGrounding.isInsufficient(state.researchBrief())
+				|| (state.researchBrief() != null
+						&& state.researchBrief().contains("No relevant information found"))) {
 			return "no_data";
 		}
 		return "continue";
+	}
+
+	private String routeAfterCorrectiveRag(ResearchPipelineState state) {
+		if ("reviser".equals(state.correctiveFallback())) {
+			return "reviser";
+		}
+		return routeAfterResearch(state);
 	}
 
 	private String routeAfterReview(ResearchPipelineState state) {
@@ -279,6 +351,11 @@ public class ResearchPipelineGraphFactory {
 			log.info("Reviewer route: pass (verdict=PASS, score={} > threshold={})", score,
 					humanReviewThreshold);
 			return "pass";
+		}
+		if (needsCorrectiveRag(state)) {
+			log.info("Reviewer route: corrective RAG (verdict={}, score={}, cycle={}/{})",
+					verdict, score, state.ragCorrectionCycles(), maxRagCorrectionCycles);
+			return "corrective";
 		}
 		if ("NEEDS_REVISION".equals(verdict) && state.revisionCycles() < MAX_REVISION_CYCLES) {
 			log.info("Reviewer route: revise (cycle {}/{})", state.revisionCycles(), MAX_REVISION_CYCLES);
@@ -297,5 +374,28 @@ public class ResearchPipelineGraphFactory {
 	private boolean needsHumanApproval(ResearchPipelineState state) {
 		double score = state.overallScore();
 		return score > 0 && score <= humanReviewThreshold;
+	}
+
+	/**
+	 * Corrective RAG when retrieval likely missed evidence (FAIL or grounding issue types in review).
+	 */
+	private boolean needsCorrectiveRag(ResearchPipelineState state) {
+		if (maxRagCorrectionCycles <= 0 || state.ragCorrectionCycles() >= maxRagCorrectionCycles) {
+			return false;
+		}
+		if ("FAIL".equals(state.verdict())) {
+			return true;
+		}
+		if (!hasRetrievalGapSignals(state.reviewJson())) {
+			return false;
+		}
+		return state.overallScore() < 7.0;
+	}
+
+	private static boolean hasRetrievalGapSignals(String reviewJson) {
+		if (reviewJson == null || reviewJson.isBlank()) {
+			return false;
+		}
+		return RETRIEVAL_GAP_ISSUE.matcher(reviewJson).find();
 	}
 }

@@ -45,6 +45,8 @@ app:
     strict-knowledge-base-only: true
     min-vector-score: 0.35
     min-rerank-score: 5
+    # Reviewer FAIL / grounding gaps → reformulate query and re-retrieve (corrective RAG loop)
+    max-correction-cycles: 1
   pgvector:
     host: ${DB_HOST}
     port: ${DB_PORT}

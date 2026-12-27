@@ -10,6 +10,7 @@ const agentPhases = [
   { key: "GUARDRAILS", label: "Guardrails" },
   { key: "CACHE", label: "Cache" },
   { key: "RESEARCHER", label: "Researcher" },
+  { key: "RAG_CORRECT", label: "Corrective RAG" },
   { key: "WRITER", label: "Writer" },
   { key: "REVIEWER", label: "Reviewer" },
   { key: "REVISER", label: "Reviser" },

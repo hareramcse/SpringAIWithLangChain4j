@@ -206,6 +206,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 		Map<String, Object> inputs = new HashMap<>();
 		inputs.put(ResearchPipelineState.QUESTION, question);
 		inputs.put(ResearchPipelineState.REVISION_CYCLES, 0);
+		inputs.put(ResearchPipelineState.RAG_CORRECTION_CYCLES, 0);
 		inputs.put(ResearchPipelineState.TOTAL_AGENT_CALLS, 0);
 		inputs.put(ResearchPipelineState.STARTED_AT_MS, startTime);
 		if (runId != null && !runId.isBlank()) {

@@ -48,22 +48,171 @@
       </div>
 
       <div class="card">
+        <h2>Operator console</h2>
+        <p><a href="/index.html">/</a> is the wizard UI for operators (no separate SPA build).</p>
+        <h3>Research flow</h3>
+        <ul>
+          <li><strong>Step 1</strong> — Upload PDF/DOCX/TXT into pgvector via <code>POST /api/documents/upload</code>.</li>
+          <li><strong>Step 2</strong> — Ask a question; <code>POST /api/research/runs</code> starts an async run. Poll
+            <code>GET /api/research/runs/{runId}</code> for live agent phases on the progress strip.</li>
+          <li><strong>Step 3</strong> — Report, brief, review JSON, run metadata. Use <strong>Fresh run (skip cache)</strong>
+            after new uploads so answers are not served from semantic cache.</li>
+          <li><strong>Human approval bar</strong> — Yellow panel under the top bar when status is
+            <code>AWAITING_APPROVAL</code>. Approve / reject calls <code>POST /api/approvals/{pipelineId}/decide</code>.</li>
+        </ul>
+        <h3>Workflow</h3>
+        <ul>
+          <li>Same graph as Research flow, but every transition is recorded in PostgreSQL with a durable
+            <strong>workflow ID</strong> and audit trail (<code>GET /api/workflow/{id}/audit</code>).</li>
+          <li><strong>Resume workflow</strong> continues from the last LangGraph checkpoint when the JVM stopped mid-run
+            (not for <code>COMPLETED</code> or <code>PENDING_APPROVAL</code> — use approvals there).</li>
+          <li>HITL approve/reject on a workflow requires a graph checkpoint thread (<code>workflow-{id}</code>); the
+            decide API resumes the graph and updates workflow state.</li>
+        </ul>
+      </div>
+
+      <div class="card">
         <h2>LangGraph4j research pipeline</h2>
-        <p><code>POST /api/research</code> runs guardrails and optional semantic cache, then invokes a compiled graph:</p>
+        <p>
+          After guardrails and optional semantic cache, <code>POST /api/research</code> (or workflow runs) executes a
+          compiled graph in <code>research-agents</code>:
+        </p>
         <div class="flow">
           <span>Researcher</span><span>→</span>
           <span>Writer</span><span>→</span>
           <span>Reviewer</span><span>→</span>
-          <span>(revision loop)</span><span>→</span>
-          <span>HITL or complete</span>
+          <span>revise?</span><span>→</span>
+          <span>corrective RAG?</span><span>→</span>
+          <span>HITL?</span><span>→</span>
+          <span>done</span>
         </div>
+
+        <h3>Graph nodes (what each step does)</h3>
+        <table class="modules">
+          <thead><tr><th>Node / phase</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>Researcher</strong></td>
+              <td>
+                Hybrid RAG: query plan (rewrite/decompose) → BM25 + vector retrieval → metadata filter → rerank →
+                contextual compression → LLM synthesizes a <em>research brief</em> grounded in chunks.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Writer</strong></td>
+              <td>Turns the brief + KB context into a structured report (JSON-shaped output per prompt).</td>
+            </tr>
+            <tr>
+              <td><strong>Reviewer</strong></td>
+              <td>
+                In-graph quality gate: JSON rubric (faithfulness, relevance, completeness, clarity, hallucination).
+                Verdict <code>PASS</code> / <code>NEEDS_REVISION</code> / <code>FAIL</code> and
+                <code>overallScore</code> (0–10). <em>Not</em> the same as Dokimos post-run eval.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Reviser</strong></td>
+              <td>
+                Writer edits the <em>existing report</em> using reviewer (and optionally human) feedback — same KB
+                context, no new retrieval.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Corrective RAG</strong> (<code>RAG_CORRECT</code>)</td>
+              <td>
+                When evidence is likely missing, a fast model builds a new retrieval query from the question + review +
+                human feedback. Researcher runs again, merging chunks from the new query <em>and</em> the original
+                question, then Writer → Reviewer continue. If re-retrieval still fails, the prior brief is kept and the
+                graph may fall back to <strong>Reviser</strong> instead of wiping the answer.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Human approval</strong> (<code>HITL</code>)</td>
+              <td>
+                Graph interrupts <em>before</em> the human node when checkpoints are enabled. Pipeline status
+                <code>AWAITING_APPROVAL</code>; queue in <code>human_approval_requests</code> and in-memory gate.
+                <strong>Approve</strong> → <code>COMPLETED</code>. <strong>Reject</strong> → corrective RAG (then draft +
+                review again; may interrupt for a second approval).
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Three feedback loops (do not confuse them)</h3>
+        <table class="modules">
+          <thead><tr><th>Loop</th><th>Trigger</th><th>What changes</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>Revision</strong></td>
+              <td>Reviewer <code>NEEDS_REVISION</code>, cycles &lt; 2</td>
+              <td>Report text only (Reviser → Reviewer).</td>
+            </tr>
+            <tr>
+              <td><strong>Corrective RAG</strong></td>
+              <td>
+                Verdict <code>FAIL</code>, or review issues
+                <code>MISSING_INFO</code> / <code>UNSUPPORTED_CLAIM</code> / <code>HALLUCINATION</code> with score &lt; 7;
+                also human <strong>reject</strong>. Capped by <code>app.rag.max-correction-cycles</code> (default 1).
+              </td>
+              <td>New chunks + new brief + new draft.</td>
+            </tr>
+            <tr>
+              <td><strong>HITL</strong></td>
+              <td>
+                In-graph <code>overallScore</code> ≤ <code>app.hitl.review-score-threshold</code> (and routing rules), or
+                <code>app.hitl.force-pause: true</code> (development) always pauses before the human node.
+              </td>
+              <td>Operator approve/reject; reject enters corrective RAG loop.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Response statuses</h3>
+        <ul>
+          <li><code>COMPLETED</code> — Passed reviewer threshold and/or human approval.</li>
+          <li><code>PARTIAL</code> — Pipeline ended without a full pass (e.g. revision/corrective limits).</li>
+          <li><code>AWAITING_APPROVAL</code> — Paused for <code>POST /api/approvals/{id}/decide</code>;
+            <code>approvalPipelineId</code> set.</li>
+          <li><code>NO_DATA</code> — No usable KB retrieval under strict mode.</li>
+          <li><code>BLOCKED</code> / <code>MODERATED</code> — Guardrails.</li>
+          <li><code>CACHED</code> — Semantic cache hit (skipped graph).</li>
+        </ul>
         <p>
-          Conditional edges handle <code>NO_DATA</code>, <code>PASS</code>, <code>NEEDS_REVISION</code> (up to 2 cycles),
-          <code>PARTIAL</code>, and <code>AWAITING_APPROVAL</code> when the reviewer score is below the human threshold.
+          Post-run <strong>Dokimos</strong> scores on the console (<code>evalScores</code> in metadata) run <em>after</em>
+          the graph in <code>ResearchExecutionService</code> — they inform monitoring, not HITL routing.
         </p>
+      </div>
+
+      <div class="card">
+        <h2>Checkpoints &amp; crash resume</h2>
         <p>
-          With <code>app.rag.strict-knowledge-base-only: true</code> (default in production), answers are grounded only in
-          retrieved chunks; empty retrieval yields <code>NO_DATA</code>.
+          When <code>app.langgraph.checkpoint.enabled: true</code>, graph state is persisted (Postgres saver). Each
+          <strong>workflow</strong> run uses LangGraph thread <code>workflow-{id}</code>.
+        </p>
+        <ul>
+          <li>Interrupt before <code>human_approval</code> allows resuming exactly at HITL after a process kill.</li>
+          <li><code>POST /api/workflow/{id}/resume-run</code> starts a new async run that calls
+            <code>GraphInput.resume()</code> when a pending checkpoint exists; otherwise starts fresh.</li>
+          <li>One-shot <code>POST /api/research/runs</code> has no workflow thread — HITL decide cannot resume LangGraph
+            unless the approval row has <code>graphThreadId</code> (workflows do).</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Hybrid RAG (research-rag)</h2>
+        <p>Used by the Researcher and Corrective RAG nodes via <code>AdvancedRagService</code>:</p>
+        <ol>
+          <li><strong>Query planner</strong> — rewrite and optional decompose for sub-queries.</li>
+          <li><strong>Hybrid retriever</strong> — dense (pgvector) + sparse (BM25) per sub-query, dedupe by text.</li>
+          <li><strong>Metadata filter</strong> — optional category/source filters.</li>
+          <li><strong>Rerank</strong> — cross-encoder style ranking; scores below
+            <code>app.rag.min-rerank-score</code> dropped in strict mode.</li>
+          <li><strong>Contextual compression</strong> — chunk compression toward the question.</li>
+        </ol>
+        <p>
+          <code>app.rag.strict-knowledge-base-only: true</code> forces prompts and floors so the model must not invent
+          facts outside retrieved context; empty or irrelevant retrieval yields
+          <code>INSUFFICIENT_KB_EVIDENCE</code> / <code>NO_DATA</code>.
         </p>
       </div>
 
@@ -88,12 +237,16 @@
         <h2>API areas (summary)</h2>
         <h3>Research &amp; workflow</h3>
         <ul>
-          <li><code>POST /api/research</code> — full multi-agent run (JSON: <code>question</code>, <code>skipCache</code>)</li>
-          <li><code>POST /api/research/with-document</code> — multipart: <code>file</code>, optional <code>question</code>, <code>category</code>, <code>skipCache</code></li>
-          <li><code>POST /api/workflow/start</code> — same LangGraph run plus DB audit</li>
-          <li><code>POST /api/workflow/{id}/resume</code> — re-runs pipeline for the stored question</li>
-          <li><code>GET /api/approvals</code> — human approval queue (PostgreSQL)</li>
-          <li><code>POST /api/approvals/{id}/decide</code> — approve/reject and resume LangGraph from checkpoint</li>
+          <li><code>POST /api/research</code> — synchronous full pipeline (JSON: <code>question</code>, <code>skipCache</code>)</li>
+          <li><code>POST /api/research/runs</code> — async run; poll <code>GET /api/research/runs/{runId}</code></li>
+          <li><code>POST /api/research/with-document</code> — multipart ingest + run</li>
+          <li><code>POST /api/workflow/runs</code> — start durable workflow (returns <code>workflowId</code>, <code>runId</code>)</li>
+          <li><code>POST /api/workflow/{id}/resume-run</code> — resume interrupted workflow (checkpoint-aware)</li>
+          <li><code>GET /api/workflow/{id}</code> — workflow row; <code>GET /api/workflow/{id}/audit</code> — agent audit trail</li>
+          <li><code>POST /api/workflow/start</code>, <code>POST /api/workflow/{id}/resume</code> — legacy synchronous variants</li>
+          <li><code>GET /api/approvals</code>, <code>GET /api/approvals/{pipelineId}</code> — HITL queue</li>
+          <li><code>POST /api/approvals/{pipelineId}/decide</code> — body <code>{ "approved": true|false, "feedback": "..." }</code>;
+            resumes LangGraph when <code>graphThreadId</code> is set</li>
         </ul>
         <h3>Knowledge</h3>
         <ul>
@@ -114,26 +267,40 @@
       </div>
 
       <div class="card">
-        <h2>Configuration</h2>
-        <ul>
-          <li><code>OPENAI_API_KEY</code> — required for LLM and embeddings</li>
-          <li><code>DB_URL</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code> — PostgreSQL (default port <code>5433</code> in dev)</li>
-          <li><code>API_KEY</code> — if set, send header <code>X-API-Key</code> on <code>/api/admin/*</code></li>
-          <li><code>application.yml</code> — production default. <code>SPRING_PROFILES_ACTIVE=development</code> loads <code>application-development.yml</code>.</li>
-          <li><code>app.cache.enabled</code> — semantic cache (off in prod YAML, on in development)</li>
-          <li><code>DOCKER_COMPOSE_ENABLED=true</code> — start root <code>docker-compose.yml</code> from dev profile</li>
-        </ul>
+        <h2>Configuration reference</h2>
+        <p>
+          Base: <code>application.yml</code>. With <code>SPRING_PROFILES_ACTIVE=development</code>,
+          <code>application-development.yml</code> overrides (local DB <code>5433</code>, cache on, HITL
+          <code>force-pause: true</code>, looser RAG floors).
+        </p>
+        <table class="modules">
+          <thead><tr><th>Property</th><th>What it controls</th></tr></thead>
+          <tbody>
+            <tr><td><code>OPENAI_API_KEY</code></td><td>LLM + embeddings (required)</td></tr>
+            <tr><td><code>DB_*</code></td><td>PostgreSQL: workflows, audit, approvals, LangGraph checkpoints, pgvector</td></tr>
+            <tr><td><code>API_KEY</code> / <code>X-API-Key</code></td><td>Optional protection for <code>/api/admin/*</code></td></tr>
+            <tr><td><code>app.rag.strict-knowledge-base-only</code></td><td>Ground answers only in retrieved chunks</td></tr>
+            <tr><td><code>app.rag.min-vector-score</code>, <code>min-rerank-score</code></td><td>Retrieval quality floors (strict mode)</td></tr>
+            <tr><td><code>app.rag.max-correction-cycles</code></td><td>Max corrective RAG loops per run (default 1)</td></tr>
+            <tr><td><code>app.hitl.review-score-threshold</code></td><td>In-graph reviewer score above which auto-pass (no HITL)</td></tr>
+            <tr><td><code>app.hitl.force-pause</code></td><td>If true, always route to human approval after reviewer (dev testing)</td></tr>
+            <tr><td><code>app.langgraph.checkpoint.enabled</code></td><td>Postgres checkpoint saver + HITL interrupt</td></tr>
+            <tr><td><code>app.cache.enabled</code></td><td>Semantic cache before graph (skip with <code>skipCache: true</code>)</td></tr>
+          </tbody>
+        </table>
         <h3>Run locally</h3>
         <pre>mvn install -DskipTests
+set SPRING_PROFILES_ACTIVE=development
 mvn -pl research-app spring-boot:run</pre>
       </div>
 
       <div class="card">
         <h2>Production notes</h2>
         <ul>
-          <li>Production uses <code>application.yml</code> with required <code>DB_*</code> and optional <code>API_KEY</code>; development profile adds local defaults.</li>
-          <li>Replace in-memory <code>HumanApprovalGate</code> for multi-instance deployments.</li>
-          <li>Put authentication (API gateway or Spring Security) in front of <code>/api/*</code> as needed.</li>
+          <li>Set strong <code>DB_*</code> and optional <code>API_KEY</code>; put auth in front of <code>/api/*</code> as needed.</li>
+          <li>HITL rows use <code>JdbcHumanApprovalStore</code> when configured; gate still holds a memory map per instance.</li>
+          <li>Turn off <code>app.hitl.force-pause</code> in production unless you always want manual approval.</li>
+          <li>After changing static UI (<code>console.js</code>), hard-refresh the browser (cache-busted query params on scripts).</li>
         </ul>
       </div>
     </article>

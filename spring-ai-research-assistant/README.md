@@ -38,19 +38,26 @@ mvn -pl research-app spring-boot:run
 `POST /api/research` (or with-document upload) runs:
 
 1. Input guardrails  
-2. Optional semantic cache (`app.cache.enabled`)  
-3. LangGraph4j: Researcher (RAG) → Writer → Reviewer → optional revision → HITL if score low  
-4. Output guardrails and cache store on success  
+2. Optional semantic cache (`app.cache.enabled`; use `skipCache: true` in the UI after new uploads)  
+3. **LangGraph4j** — Researcher (hybrid RAG) → Writer → Reviewer, then as needed:
+   - **Revision loop** — edit report text only (up to 2 cycles)  
+   - **Corrective RAG** — reformulate query, re-retrieve from pgvector, rewrite draft  
+   - **HITL** — interrupt for operator approve/reject; reject triggers corrective RAG again  
+4. Output guardrails, optional Dokimos eval on the result, cache store on success  
 
-With **`app.rag.strict-knowledge-base-only: true`** (default in `application.yml`), answers use only retrieved chunks; empty retrieval → `NO_DATA`.
+**Workflow** mode (`POST /api/workflow/runs`) runs the same graph with Postgres audit and LangGraph checkpoints (`workflow-{id}`) so you can resume after a crash or complete HITL via `/api/approvals/{id}/decide`.
+
+With **`app.rag.strict-knowledge-base-only: true`** (default), answers use only retrieved chunks; empty retrieval → `NO_DATA`.
+
+Full narrative (console, loops, config): **[docs.html](research-app/src/main/resources/static/docs.html)** after starting the app.
 
 ## REST API (active)
 
 | Area | Endpoints |
 |------|-----------|
-| Research | `POST /api/research`, `POST /api/research/with-document` |
+| Research | `POST /api/research`, `POST /api/research/runs`, `GET /api/research/runs/{runId}`, `POST /api/research/with-document` |
 | Knowledge | `POST /api/documents/upload`, `POST /api/documents/ingest-text`, `GET /api/data/index-health` |
-| Workflow / HITL | `POST /api/workflow/*`, `GET|POST /api/approvals/*` |
+| Workflow / HITL | `POST /api/workflow/runs`, `POST /api/workflow/{id}/resume-run`, `GET /api/workflow/{id}/audit`, `GET|POST /api/approvals/*` |
 | Evaluation | `POST /api/eval/run` |
 | Conversation | `POST /api/conversation` (follow-up chat with memory) |
 | Ops (optional `X-API-Key`) | `GET /api/admin/costs`, `/cache/stats`, `/traces` |
@@ -63,7 +70,9 @@ Details: [docs.html](research-app/src/main/resources/static/docs.html).
 |--|--|
 | Profiles | **`application.yml`** (default / prod). **`application-development.yml`** when `SPRING_PROFILES_ACTIVE=development`. |
 | Secrets | `OPENAI_API_KEY`, `DB_*`, optional `API_KEY` for `/api/admin/*` |
-| RAG strict mode | `app.rag.strict-knowledge-base-only`, retrieval score floors in `app.rag.*` |
+| RAG strict mode | `app.rag.strict-knowledge-base-only`, `min-rerank-score`, `max-correction-cycles` |
+| HITL | `app.hitl.review-score-threshold`, `app.hitl.force-pause` (dev: often `true`) |
+| Checkpoints | `app.langgraph.checkpoint.enabled` — required for workflow resume + HITL graph resume |
 | Cache | `app.cache.enabled` — `false` in prod YAML, `true` in development |
 
 ## Example

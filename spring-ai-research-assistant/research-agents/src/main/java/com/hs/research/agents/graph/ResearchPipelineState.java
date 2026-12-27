@@ -29,6 +29,9 @@ public class ResearchPipelineState extends AgentState {
 	public static final String RUN_ID = "run_id";
 	public static final String HUMAN_APPROVAL_DECISION = "human_approval_decision";
 	public static final String HUMAN_FEEDBACK = "human_feedback";
+	public static final String RAG_CORRECTION_CYCLES = "rag_correction_cycles";
+	public static final String CORRECTIVE_RETRIEVAL_QUERY = "corrective_retrieval_query";
+	public static final String CORRECTIVE_FALLBACK = "corrective_fallback";
 
 	public static final Map<String, Channel<?>> SCHEMA = Map.ofEntries(
 			Map.entry(QUESTION, Channels.bare()),
@@ -47,7 +50,10 @@ public class ResearchPipelineState extends AgentState {
 			Map.entry(STARTED_AT_MS, Channels.bare()),
 			Map.entry(RUN_ID, Channels.bare()),
 			Map.entry(HUMAN_APPROVAL_DECISION, Channels.bare()),
-			Map.entry(HUMAN_FEEDBACK, Channels.bare()));
+			Map.entry(HUMAN_FEEDBACK, Channels.bare()),
+			Map.entry(RAG_CORRECTION_CYCLES, Channels.bare()),
+			Map.entry(CORRECTIVE_RETRIEVAL_QUERY, Channels.bare()),
+			Map.entry(CORRECTIVE_FALLBACK, Channels.bare()));
 
 	public ResearchPipelineState(Map<String, Object> initData) {
 		super(initData);
@@ -131,6 +137,23 @@ public class ResearchPipelineState extends AgentState {
 
 	public String humanFeedback() {
 		return value(HUMAN_FEEDBACK).map(Object::toString).filter(s -> !s.isBlank()).orElse(null);
+	}
+
+	public int ragCorrectionCycles() {
+		return value(RAG_CORRECTION_CYCLES).map(v -> {
+			if (v instanceof Number n) {
+				return n.intValue();
+			}
+			return Integer.parseInt(v.toString());
+		}).orElse(0);
+	}
+
+	public String correctiveRetrievalQuery() {
+		return value(CORRECTIVE_RETRIEVAL_QUERY).map(Object::toString).filter(s -> !s.isBlank()).orElse(null);
+	}
+
+	public String correctiveFallback() {
+		return value(CORRECTIVE_FALLBACK).map(Object::toString).orElse("");
 	}
 
 	public long startedAtMs() {

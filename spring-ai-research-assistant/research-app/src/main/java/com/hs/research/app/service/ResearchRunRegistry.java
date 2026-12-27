@@ -19,6 +19,7 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 			Map.entry("GUARDRAILS", "Checking guardrails"),
 			Map.entry("CACHE", "Checking semantic cache"),
 			Map.entry("RESEARCHER", "Researcher · retrieving knowledge"),
+			Map.entry("RAG_CORRECT", "Corrective RAG · re-retrieving knowledge"),
 			Map.entry("WRITER", "Writer · drafting report"),
 			Map.entry("REVIEWER", "Reviewer · scoring report"),
 			Map.entry("REVISER", "Writer · revising report"),
