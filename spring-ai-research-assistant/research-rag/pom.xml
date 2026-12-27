@@ -12,7 +12,7 @@
 
 	<artifactId>research-rag</artifactId>
 	<name>research-rag</name>
-	<description>RAG pipeline, chunking, hybrid retrieval, data pipeline &amp; document versioning</description>
+	<description>Hybrid RAG, chunking, retrieval, and index health</description>
 
 	<dependencies>
 		<dependency>
@@ -25,7 +25,7 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-data-jpa</artifactId>
+			<artifactId>spring-boot-starter-jdbc</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>dev.langchain4j</groupId>

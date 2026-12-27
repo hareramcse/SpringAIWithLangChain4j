@@ -3,23 +3,17 @@ package com.hs.research.app.controller;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import com.hs.research.agents.service.OrchestratorService;
-import com.hs.research.agents.service.OrchestratorService.OrchestratorResult;
-import com.hs.research.common.dto.ResearchRequest;
-import com.hs.research.common.dto.ResearchResponse;
-import com.hs.research.safety.guardrails.GuardrailChain;
-import com.hs.research.safety.guardrails.GuardrailChain.InputGuardrailResult;
 import com.hs.research.agents.service.DocumentIngestionService;
 import com.hs.research.app.service.ResearchExecutionService;
+import com.hs.research.common.dto.ResearchRequest;
+import com.hs.research.common.dto.ResearchResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,13 +21,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Primary research API: guardrails → cache → LangGraph4j pipeline → optional SSE stream.
- *
- * <p>Flow: {@link #research(ResearchRequest)} → {@link ResearchExecutionService} →
- * {@link OrchestratorService} → graph nodes in {@code ResearchPipelineGraphFactory}.
- * Response fields: {@code researchBrief} (researcher), {@code report} (writer), {@code review} (reviewer).</p>
- */
 @Tag(name = "Research", description = "Multi-agent LangGraph pipeline (Researcher → Writer → Reviewer)")
 @Slf4j
 @RestController
@@ -48,8 +35,6 @@ public class ResearchController {
 
 	private final ResearchExecutionService researchExecutionService;
 	private final DocumentIngestionService documentIngestionService;
-	private final GuardrailChain guardrailChain;
-	private final OrchestratorService orchestratorService;
 
 	@Operation(summary = "Run full research pipeline")
 	@PostMapping
@@ -89,61 +74,6 @@ public class ResearchController {
 		ResearchResponse body = researchExecutionService.execute(
 				effectiveQuestion, skipCache, filename, chunks);
 		return ResponseEntity.ok(body);
-	}
-
-	@Operation(summary = "Stream pipeline results (SSE)")
-	@GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-	public SseEmitter streamResearch(@RequestParam String question) {
-		SseEmitter emitter = new SseEmitter(300_000L);
-
-		Thread.startVirtualThread(() -> {
-			try {
-				emitter.send(SseEmitter.event()
-						.name("status").data("Starting research pipeline..."));
-
-				InputGuardrailResult guardrailResult = guardrailChain.processInput(question);
-				if (guardrailResult.blocked()) {
-					emitter.send(SseEmitter.event()
-							.name("error").data("Blocked: " + guardrailResult.blockReason().reason()));
-					emitter.complete();
-					return;
-				}
-
-				emitter.send(SseEmitter.event()
-						.name("status").data("Guardrails passed. Searching knowledge base..."));
-
-				String safeQuestion = guardrailResult.processedInput();
-				OrchestratorResult result = orchestratorService.execute(safeQuestion);
-
-				emitter.send(SseEmitter.event()
-						.name("status").data("Research complete. Generating report..."));
-
-				if (result.researchBrief() != null) {
-					emitter.send(SseEmitter.event()
-							.name("research").data(result.researchBrief()));
-				}
-
-				if (result.report() != null) {
-					emitter.send(SseEmitter.event()
-							.name("report").data(result.report()));
-				}
-
-				if (result.review() != null) {
-					emitter.send(SseEmitter.event()
-							.name("review").data(result.review()));
-				}
-
-				emitter.send(SseEmitter.event()
-						.name("done").data(result.status()));
-				emitter.complete();
-
-			} catch (Exception e) {
-				log.error("SSE streaming error", e);
-				emitter.completeWithError(e);
-			}
-		});
-
-		return emitter;
 	}
 
 	private static String resolveQuestion(String question, String filename) {

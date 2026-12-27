@@ -26,9 +26,9 @@ public class OpenApiConfig {
 
 								Workflow: POST /api/workflow/start uses the same graph with JPA audit; resume re-runs the pipeline (not LangGraph checkpoints).
 
-								Evaluation (Dokimos): POST /api/eval/* scores RAG + fast model on gold data (not the full LangGraph pipeline).
+								Evaluation: POST /api/eval/run (Dokimos RAG quality on a single question).
 
-								Security: set app.security.api-key (API_KEY env); send X-API-Key on /api/admin, /api/dx, /api/security.
+								Security: optional app.security.api-key (API_KEY env); send X-API-Key on /api/admin for ops endpoints.
 
 								Full documentation: /docs.html · Operator UI: /index.html
 								""")

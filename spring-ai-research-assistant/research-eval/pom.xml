@@ -12,7 +12,7 @@
 
 	<artifactId>research-eval</artifactId>
 	<name>research-eval</name>
-	<description>Evaluation, gold datasets, A/B tests, model strategy, DX tooling</description>
+	<description>Dokimos single-question RAG evaluation</description>
 
 	<dependencies>
 		<dependency>

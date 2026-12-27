@@ -12,7 +12,7 @@
 
 	<artifactId>research-infra</artifactId>
 	<name>research-infra</name>
-	<description>Model routing, semantic cache, constraints, failure modes</description>
+	<description>Semantic cache and query complexity metadata</description>
 
 	<dependencies>
 		<dependency>

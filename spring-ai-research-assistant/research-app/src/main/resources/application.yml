@@ -35,11 +35,6 @@ langchain4j:
       max-tokens: 2000
       log-requests: false
       log-responses: false
-    streaming-chat-model:
-      api-key: ${OPENAI_API_KEY}
-      model-name: gpt-4o-mini
-      temperature: 0.0
-      max-tokens: 2000
     embedding-model:
       api-key: ${OPENAI_API_KEY}
       model-name: text-embedding-3-small
@@ -67,24 +62,11 @@ app:
     powerful: gpt-4o
     fast: gpt-4o-mini
     complexity-threshold: 0.6
-  constraints:
-    p95-latency-ms: 10000
-    cost-ceiling-per-request: 0.50
-    max-concurrent-llm-calls: 5
-    queue-capacity: 20
   security:
     default-tenant: default
     max-tool-calls-per-session: 20
     audit-enabled: true
     api-key: ${API_KEY}
-  strategy:
-    task-model-map:
-      RESEARCH: gpt-4o
-      WRITING: gpt-4o
-      REVIEW: gpt-4o-mini
-      CLASSIFICATION: gpt-4o-mini
-      EXTRACTION: gpt-4o-mini
-
 springdoc:
   api-docs:
     enabled: false

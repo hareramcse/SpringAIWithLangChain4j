@@ -31,8 +31,7 @@ import lombok.RequiredArgsConstructor;
 @ConditionalOnExpression("!'${app.security.api-key:}'.isBlank()")
 public class AdminApiKeyFilter implements Filter {
 
-	private static final Set<String> PROTECTED_PREFIXES = Set.of(
-			"/api/admin", "/api/dx", "/api/security");
+	private static final Set<String> PROTECTED_PREFIXES = Set.of("/api/admin");
 
 	@Value("${app.security.api-key}")
 	private String apiKey;

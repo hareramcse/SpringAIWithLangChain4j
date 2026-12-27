@@ -13,13 +13,11 @@ import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.EvalTestCaseParam;
 import dev.dokimos.core.Evaluator;
 import dev.dokimos.core.JudgeLM;
-import dev.dokimos.core.evaluators.ContextualRelevanceEvaluator;
 import dev.dokimos.core.evaluators.EvaluationException;
 import dev.dokimos.core.evaluators.FaithfulnessEvaluator;
 import dev.dokimos.core.evaluators.HallucinationEvaluator;
 import dev.dokimos.core.evaluators.LLMJudgeEvaluator;
 import dev.dokimos.langchain4j.LangChain4jSupport;
-import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 
@@ -27,15 +25,11 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class EvaluationServiceImpl implements EvaluationService {
 
-	private static final String RETRIEVAL_CONTEXT_KEY = "retrievalContext";
 	private static final int MAX_JUDGE_CONTEXT_CHARS = 12_000;
 
 	private final Evaluator faithfulnessEvaluator;
 	private final Evaluator answerRelevanceEvaluator;
 	private final Evaluator hallucinationEvaluator;
-	private final Evaluator correctnessEvaluator;
-	private final Evaluator contextualRelevanceEvaluator;
-	private final Evaluator completenessEvaluator;
 
 	public EvaluationServiceImpl(@Qualifier("fastModel") ChatModel judgeModel) {
 		JudgeLM judge = DokimosJudgeFactory.from(judgeModel);
@@ -62,34 +56,6 @@ public class EvaluationServiceImpl implements EvaluationService {
 				.judge(judge)
 				.contextKey(LangChain4jSupport.CONTEXT_KEY)
 				.threshold(1.0)
-				.build();
-
-		this.correctnessEvaluator = LLMJudgeEvaluator.builder()
-				.name("Correctness")
-				.judge(judge)
-				.criteria("Is the actual output factually aligned with the expected reference answer?")
-				.evaluationParams(List.of(
-						EvalTestCaseParam.INPUT,
-						EvalTestCaseParam.EXPECTED_OUTPUT,
-						EvalTestCaseParam.ACTUAL_OUTPUT))
-				.threshold(0.0)
-				.build();
-
-		this.contextualRelevanceEvaluator = ContextualRelevanceEvaluator.builder()
-				.name("Retrieval relevance")
-				.judge(judge)
-				.retrievalContextKey(RETRIEVAL_CONTEXT_KEY)
-				.threshold(0.0)
-				.build();
-
-		this.completenessEvaluator = LLMJudgeEvaluator.builder()
-				.name("Completeness")
-				.judge(judge)
-				.criteria("""
-						Compare the actual output to the expected reference answer.
-						Does the actual output cover the key points from the expected answer?""")
-				.evaluationParams(List.of(EvalTestCaseParam.EXPECTED_OUTPUT, EvalTestCaseParam.ACTUAL_OUTPUT))
-				.threshold(0.0)
 				.build();
 	}
 
@@ -126,36 +92,6 @@ public class EvaluationServiceImpl implements EvaluationService {
 				faithfulness10, relevance10, hallucinationFree10, String.format("%.1f", overall), verdict);
 
 		return new EvalResult(faithfulness10, relevance10, hallucinationFree10, overall, verdict);
-	}
-
-	@Override
-	public GoldMetricsResult computeGoldMetrics(
-			String question,
-			String generatedAnswer,
-			String expectedAnswer,
-			List<TextSegment> retrieved) {
-		double retrievalRelevance = contextualRelevanceEvaluator.evaluate(
-				EvalTestCase.builder()
-						.input(question)
-						.actualOutput(RETRIEVAL_CONTEXT_KEY, segmentTexts(retrieved))
-						.build()).score();
-
-		EvalTestCase goldCase = EvalTestCase.builder()
-				.input(question)
-				.actualOutput(generatedAnswer)
-				.expectedOutput(expectedAnswer)
-				.build();
-
-		double correctness = correctnessEvaluator.evaluate(goldCase).score();
-		double completeness = completenessEvaluator.evaluate(goldCase).score();
-
-		double composite = (correctness * 0.3) + (retrievalRelevance * 0.4) + (completeness * 0.3);
-		return new GoldMetricsResult(
-				correctness,
-				retrievalRelevance,
-				retrievalRelevance,
-				scaleToTen(completeness),
-				composite);
 	}
 
 	private static EvalTestCase ragTestCase(String question, List<String> contextChunks, String generatedAnswer) {
@@ -197,13 +133,6 @@ public class EvaluationServiceImpl implements EvaluationService {
 			log.warn("Dokimos {} evaluator error (using fallback {}): {}", label, fallback, e.getMessage());
 			return fallback;
 		}
-	}
-
-	private static List<String> segmentTexts(List<TextSegment> retrieved) {
-		if (retrieved == null || retrieved.isEmpty()) {
-			return List.of();
-		}
-		return retrieved.stream().map(TextSegment::text).toList();
 	}
 
 	private static int scaleToTen(double normalizedScore) {

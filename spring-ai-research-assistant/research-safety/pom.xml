@@ -12,7 +12,7 @@
 
 	<artifactId>research-safety</artifactId>
 	<name>research-safety</name>
-	<description>Guardrails, tenant context, audit logging</description>
+	<description>Input and output guardrails</description>
 
 	<dependencies>
 		<dependency>
@@ -22,10 +22,6 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-data-jpa</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>dev.langchain4j</groupId>

@@ -18,12 +18,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Basic document ingestion endpoints — upload files or raw text into the knowledge base.
- *
- * <p>For production-grade ingestion with cleaning, deduplication, and versioning,
- * use the {@code /api/data} endpoints (backed by {@link com.hs.research.rag.service.DataPipelineService}).</p>
- */
+/** Upload files or raw text into the vector knowledge base (used by the operator console). */
 @Slf4j
 @RestController
 @RequestMapping("/api/documents")

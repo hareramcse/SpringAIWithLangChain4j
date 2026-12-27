@@ -49,7 +49,7 @@
 
       <div class="card">
         <h2>LangGraph4j research pipeline</h2>
-        <p><code>POST /api/research</code> runs guardrails and cache in the controller, then invokes a compiled graph:</p>
+        <p><code>POST /api/research</code> runs guardrails and optional semantic cache, then invokes a compiled graph:</p>
         <div class="flow">
           <span>Researcher</span><span>→</span>
           <span>Writer</span><span>→</span>
@@ -62,8 +62,8 @@
           <code>PARTIAL</code>, and <code>AWAITING_APPROVAL</code> when the reviewer score is below the human threshold.
         </p>
         <p>
-          <code>GET /api/research/stream</code> uses the same pipeline but emits SSE events (<code>status</code>, <code>research</code>,
-          <code>report</code>, <code>review</code>, <code>done</code>) after the run completes (not per-graph-node streaming yet).
+          With <code>app.rag.strict-knowledge-base-only: true</code> (default in production), answers are grounded only in
+          retrieved chunks; empty retrieval yields <code>NO_DATA</code>.
         </p>
       </div>
 
@@ -74,11 +74,11 @@
           <tbody>
             <tr><td><code>research-app</code></td><td>Runnable JAR, REST controllers, config, static UI</td></tr>
             <tr><td><code>research-agents</code></td><td>LangGraph4j graph, Researcher / Writer / Reviewer agents, HITL gate</td></tr>
-            <tr><td><code>research-rag</code></td><td>Hybrid RAG, chunking, data pipeline, document versions</td></tr>
-            <tr><td><code>research-workflow</code></td><td>JPA workflow state machine and audit (wraps same graph via orchestrator)</td></tr>
-            <tr><td><code>research-safety</code></td><td>Guardrails, injection/PII checks, audit log</td></tr>
-            <tr><td><code>research-eval</code></td><td>Gold datasets, <a href="https://dokimos.dev/">Dokimos</a> RAG evaluators, regression and A/B helpers</td></tr>
-            <tr><td><code>research-infra</code></td><td>Model routing, semantic cache, latency/cost limits</td></tr>
+            <tr><td><code>research-rag</code></td><td>Hybrid RAG, chunking, pgvector ingest and retrieval</td></tr>
+            <tr><td><code>research-workflow</code></td><td>JPA workflow state and audit (same graph via orchestrator)</td></tr>
+            <tr><td><code>research-safety</code></td><td>Input guardrails (injection / PII checks)</td></tr>
+            <tr><td><code>research-eval</code></td><td>Single-question RAG scoring via <a href="https://dokimos.dev/">Dokimos</a></td></tr>
+            <tr><td><code>research-infra</code></td><td>Semantic cache, complexity metadata</td></tr>
             <tr><td><code>research-common</code></td><td>Shared DTOs, errors, cost/trace helpers</td></tr>
           </tbody>
         </table>
@@ -88,30 +88,27 @@
         <h2>API areas (summary)</h2>
         <h3>Research &amp; workflow</h3>
         <ul>
-          <li><code>POST /api/research</code> — full multi-agent run (JSON body: <code>question</code>, <code>skipCache</code>)</li>
-          <li><code>GET /api/research/stream?question=...</code> — same graph; SSE events for brief, report, review</li>
-          <li><code>POST /api/research/with-document</code> — multipart: <code>file</code> (required), optional <code>question</code>, <code>category</code>, <code>skipCache</code></li>
-          <li><code>POST /api/workflow/start</code> — same LangGraph run plus DB audit/checkpoints</li>
-          <li><code>POST /api/workflow/{id}/resume</code> — re-runs pipeline for the stored question (not graph checkpoint resume)</li>
-          <li><code>GET /api/approvals</code> — human approval queue (in-memory; single-node friendly)</li>
+          <li><code>POST /api/research</code> — full multi-agent run (JSON: <code>question</code>, <code>skipCache</code>)</li>
+          <li><code>POST /api/research/with-document</code> — multipart: <code>file</code>, optional <code>question</code>, <code>category</code>, <code>skipCache</code></li>
+          <li><code>POST /api/workflow/start</code> — same LangGraph run plus DB audit</li>
+          <li><code>POST /api/workflow/{id}/resume</code> — re-runs pipeline for the stored question</li>
+          <li><code>GET /api/approvals</code> — human approval queue (in-memory)</li>
         </ul>
         <h3>Knowledge</h3>
         <ul>
           <li><code>POST /api/documents/upload</code> — file ingest to pgvector</li>
-          <li><code>POST /api/data/ingest</code> — text through cleaning, versioning, embedding pipeline</li>
-          <li><code>GET /api/data/index-health</code> — embedding staleness check</li>
+          <li><code>POST /api/documents/ingest-text</code> — raw text ingest</li>
+          <li><code>GET /api/data/index-health</code> — embedding index health</li>
         </ul>
         <h3>Evaluation</h3>
         <ul>
-          <li><code>POST /api/eval/run</code> — score a question/answer pair</li>
-          <li><code>POST /api/eval/regression</code> — gold dataset via <strong>RAG + fast model</strong> (not the full LangGraph pipeline)</li>
-          <li><code>POST /api/eval/ab-test/*</code> — prompt or model comparisons on gold data</li>
+          <li><code>POST /api/eval/run</code> — Dokimos scores for one question (optional answer; auto-generated if blank)</li>
         </ul>
         <h3>Operations (optional API key)</h3>
         <ul>
-          <li><code>/api/admin/*</code> — costs, cache stats, LLM traces</li>
-          <li><code>/api/dx/*</code> — prompt registry and debug helpers</li>
-          <li><code>/api/security/*</code> — audit and tool-usage stats</li>
+          <li><code>GET /api/admin/costs</code> — LLM cost summary</li>
+          <li><code>GET /api/admin/cache/stats</code> — semantic cache hits/misses</li>
+          <li><code>GET /api/admin/traces</code> — recent LLM call traces</li>
         </ul>
       </div>
 
@@ -120,11 +117,10 @@
         <ul>
           <li><code>OPENAI_API_KEY</code> — required for LLM and embeddings</li>
           <li><code>DB_URL</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code> — PostgreSQL (default port <code>5433</code> in dev)</li>
-          <li><code>API_KEY</code> — if set, send header <code>X-API-Key</code> for admin/DX/security routes</li>
-          <li><code>application.yml</code> — production (default). <code>SPRING_PROFILES_ACTIVE=development</code> loads <code>application-development.yml</code>.</li>
+          <li><code>API_KEY</code> — if set, send header <code>X-API-Key</code> on <code>/api/admin/*</code></li>
+          <li><code>application.yml</code> — production default. <code>SPRING_PROFILES_ACTIVE=development</code> loads <code>application-development.yml</code>.</li>
+          <li><code>app.cache.enabled</code> — semantic cache (off in prod YAML, on in development)</li>
           <li><code>DOCKER_COMPOSE_ENABLED=true</code> — start root <code>docker-compose.yml</code> from dev profile</li>
-          <li><code>LANGFUSE_ENABLED=true</code>, <code>LANGFUSE_SECRET_KEY</code>, <code>LANGFUSE_PROJECT_ID</code> — OTLP traces to Langfuse (LangChain4j GenAI observations)</li>
-          <li><code>OTEL_EXPORTER_OTLP_TRACES_ENDPOINT</code> — optional EU/US/self-hosted Langfuse URL</li>
         </ul>
         <h3>Run locally</h3>
         <pre>mvn install -DskipTests
@@ -134,9 +130,9 @@ mvn -pl research-app spring-boot:run</pre>
       <div class="card">
         <h2>Production notes</h2>
         <ul>
-          <li>Production uses <code>application.yml</code> with required <code>DB_*</code> and <code>API_KEY</code>; development profile adds local defaults.</li>
-          <li>Replace in-memory <code>HumanApprovalGate</code> and consider LangGraph4j checkpoint savers for true mid-run resume.</li>
-          <li>Put authentication (API gateway or Spring Security) in front of all <code>/api/*</code> routes as needed.</li>
+          <li>Production uses <code>application.yml</code> with required <code>DB_*</code> and optional <code>API_KEY</code>; development profile adds local defaults.</li>
+          <li>Replace in-memory <code>HumanApprovalGate</code> for multi-instance deployments.</li>
+          <li>Put authentication (API gateway or Spring Security) in front of <code>/api/*</code> as needed.</li>
         </ul>
       </div>
     </article>
