@@ -9,8 +9,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
-import io.micrometer.observation.annotation.Observed;
-
 import com.hs.spring_ai_research.rag.AdvancedRagService;
 
 import dev.langchain4j.data.segment.TextSegment;
@@ -44,7 +42,6 @@ public class ResearcherAgent {
 	 * @param question the user's research question
 	 * @return research brief, source list, and confidence level (HIGH / MEDIUM / LOW / NONE)
 	 */
-	@Observed(name = "agent.researcher", contextualName = "researcher")
 	public ResearchResult research(String question) {
 		log.info("Researcher Agent: starting research for '{}'", question);
 

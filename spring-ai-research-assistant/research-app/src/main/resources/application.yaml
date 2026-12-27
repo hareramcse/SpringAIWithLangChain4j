@@ -80,7 +80,6 @@ app:
       REVIEW: "gpt-4o-mini"
       CLASSIFICATION: "gpt-4o-mini"
       EXTRACTION: "gpt-4o-mini"
-
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
@@ -96,8 +95,7 @@ management:
       probability: 1.0
     export:
       otlp:
-        # Set LANGFUSE_OTLP_ENABLED=true when LANGFUSE_SECRET_KEY + LANGFUSE_PROJECT_ID are configured.
-        enabled: ${LANGFUSE_OTLP_ENABLED:false}
+        enabled: ${LANGFUSE_ENABLED:false}
   observations:
     annotations:
       enabled: true

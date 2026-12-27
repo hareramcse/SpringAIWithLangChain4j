@@ -143,26 +143,25 @@ Client → ResearchController
 
 **Note:** Regression/A/B exercise **RAG + one-shot fast model**, not the full LangGraph multi-agent path.
 
-### Observability & operations
+### Observability (Langfuse via OpenTelemetry)
 
-| Feature | Description | Where used |
-|---------|-------------|------------|
-| **LLM traces (Langfuse)** | LangChain4j `ObservationChatModelListener` emits GenAI spans; Micrometer/OpenTelemetry OTLP export to **Langfuse**; per-agent `@Observed` spans | `langchain4j-observation`, `LangChain4jObservationConfig`, `spring-boot-starter-opentelemetry`, `management.opentelemetry.tracing.export.otlp` in `application.yaml` |
-| Research run span | HTTP/pipeline parent observation | `@Observed` on `ResearchExecutionService.execute()`, `OrchestratorService`, agents, `AdvancedRagService.retrieve()` |
-| Cost tracking (local) | In-memory token/cost estimates | `CostTracker` — `/api/admin/costs*` (supplemental; LLM tokens in Micrometer `gen_ai.client.*` when Actuator metrics enabled) |
-| Trace log (local) | Legacy in-memory previews | `TraceInterceptor` — `/api/admin/traces*` (optional wrapper; most calls go straight to `ChatModel`) |
-| Semantic cache | Similar-query hit store | `SemanticCacheService` + `CacheConfig` — research path, `/api/admin/cache/stats`, console **Operations** |
-| OpenAPI description | Pipeline summary | `OpenApiConfig` |
+No Langfuse SDK in-app — spans export over **OTLP**; each `ChatModel` call becomes a GenAI generation in Langfuse (`langchain4j-observation`).
 
-**Langfuse setup (optional):** in the Langfuse project settings copy the **secret key** and **project ID**, then:
+| Piece | Where |
+|-------|--------|
+| LLM traces / tokens | `ObservationChatModelListener`, `AiConfig` |
+| Pipeline parent span (optional) | `@Observed` on `ResearchExecutionService.execute()` |
+| Export | `management.opentelemetry.tracing.export.otlp` in `application.yaml` |
 
 ```bash
+export LANGFUSE_ENABLED=true
 export LANGFUSE_SECRET_KEY=sk-lf-...
 export LANGFUSE_PROJECT_ID=your-project-id
-export LANGFUSE_OTLP_ENABLED=true
 ```
 
-Traces use OTLP HTTP to `https://cloud.langfuse.com/api/public/otel/v1/traces` by default (US: `https://us.cloud.langfuse.com/api/public/otel/v1/traces`; override with `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`). Open the Langfuse **Tracing** UI to see `research.execute` → orchestrator/agents → GenAI generations (token usage from `gen_ai.*` attributes). Local metrics: `/actuator/metrics/gen_ai.client.token.usage`. Docs: [Langfuse OpenTelemetry](https://langfuse.com/integrations/native/opentelemetry), [LangChain4j observability](https://docs.langchain4j.dev/tutorials/observability/).
+US host: set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://us.cloud.langfuse.com/api/public/otel/v1/traces`. Local metrics: `/actuator/metrics/gen_ai.client.*`. [Langfuse OTel docs](https://langfuse.com/integrations/native/opentelemetry).
+
+Also: `CostTracker` (`/api/admin/costs*`), `SemanticCacheService`, Dokimos eval (logs/API only — not pushed to Langfuse unless you add that later).
 
 ### Model strategy & AI configuration
 
@@ -238,7 +237,7 @@ These types are **registered** under `research-infra` and configured via `app.co
 |------|------|------|
 | Database + pgvector | `spring.datasource.*`, `app.pgvector.*` | `application.yaml`, `application-prod.yaml` |
 | OpenAI | `OPENAI_API_KEY`, `langchain4j.open-ai.*` | `application.yaml` |
-| Langfuse tracing | `LANGFUSE_SECRET_KEY`, `LANGFUSE_PROJECT_ID`, `LANGFUSE_OTLP_ENABLED`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | `application.yaml` |
+| Langfuse OTLP | `LANGFUSE_ENABLED`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_PROJECT_ID`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | `application.yaml` |
 | Semantic cache | `app.cache.*` | `application.yaml` + `CacheConfig` |
 | Constraints | `app.constraints.*` | `application.yaml` + `RequestConstraintsConfig` |
 | Security / admin key | `app.security.api-key` (`API_KEY`) | `application.yaml`, `AdminApiKeyFilter` |

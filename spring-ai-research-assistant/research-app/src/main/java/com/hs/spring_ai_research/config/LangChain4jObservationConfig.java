@@ -10,7 +10,7 @@ import io.micrometer.observation.ObservationRegistry;
 /**
  * Registers LangChain4j's official {@link ObservationChatModelListener} so every {@code ChatModel}
  * bean gets GenAI spans and Micrometer metrics (see LangChain4j observability docs).
- * Spans export to Langfuse when {@code LANGFUSE_OTLP_ENABLED=true} and OTLP headers are set
+ * Spans export to Langfuse via OpenTelemetry when {@code LANGFUSE_ENABLED=true}
  * ({@code management.opentelemetry.tracing.export.otlp} in {@code application.yaml}).
  */
 @Configuration

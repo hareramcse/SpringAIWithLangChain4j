@@ -122,8 +122,8 @@
           <li><code>API_KEY</code> — if set, send header <code>X-API-Key</code> for admin/DX/security routes</li>
           <li><code>SPRING_PROFILES_ACTIVE=prod</code> — validate schema, disable Swagger, stricter logging</li>
           <li><code>DOCKER_COMPOSE_ENABLED=true</code> — start root <code>docker-compose.yml</code> from dev profile</li>
-          <li><code>LANGFUSE_SECRET_KEY</code>, <code>LANGFUSE_PROJECT_ID</code>, <code>LANGFUSE_OTLP_ENABLED=true</code> — export traces to Langfuse (LangChain4j GenAI observations + Spring Boot OTLP)</li>
-          <li><code>OTEL_EXPORTER_OTLP_TRACES_ENDPOINT</code> — optional (EU/US Langfuse host or self-hosted OTLP URL)</li>
+          <li><code>LANGFUSE_ENABLED=true</code>, <code>LANGFUSE_SECRET_KEY</code>, <code>LANGFUSE_PROJECT_ID</code> — OTLP traces to Langfuse (LangChain4j GenAI observations)</li>
+          <li><code>OTEL_EXPORTER_OTLP_TRACES_ENDPOINT</code> — optional EU/US/self-hosted Langfuse URL</li>
         </ul>
         <h3>Run locally</h3>
         <pre>mvn install -DskipTests
