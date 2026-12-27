@@ -19,9 +19,8 @@ public class OpenApiConfig {
 				.info(new Info()
 						.title("AI Research Assistant API")
 						.description(
-								"Multi-module teaching API: research pipeline, RAG ingestion, evaluation, "
-										+ "workflow state machine, safety audit, model strategy, and DX tools. "
-										+ "Use Swagger UI to try requests; protect these endpoints in production.")
+								"LangGraph4j research pipeline, RAG, workflows, evaluation, safety, and observability. "
+										+ "Protect admin/DX routes in production (API key or gateway auth).")
 						.version("0.0.1-SNAPSHOT")
 						.license(new License()
 								.name("Apache 2.0")

@@ -15,20 +15,7 @@ import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * CONCEPT: Chain-of-Thought (CoT) Prompting + RAG
- *
- * <p>The Researcher is the first agent in the pipeline. It:</p>
- * <ol>
- *   <li>Searches the knowledge base via {@link AdvancedRagService} (hybrid retrieval)</li>
- *   <li>Constructs a prompt with the system prompt + retrieved context + user question</li>
- *   <li>Sends it to gpt-4o with CoT instructions to decompose and synthesize</li>
- *   <li>Returns a structured {@link ResearchResult} with the brief, sources, and confidence</li>
- * </ol>
- *
- * <p>The system prompt lives in {@code resources/prompts/researcher-system.txt} and can be
- * edited without recompiling.</p>
- */
+/** LangGraph researcher node: hybrid RAG retrieval then LLM synthesis ({@code prompts/researcher-system.txt}). */
 @Slf4j
 @Component
 public class ResearcherAgent {

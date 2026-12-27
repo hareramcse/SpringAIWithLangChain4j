@@ -19,20 +19,7 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * State-tracked workflow endpoints — research with checkpoints and audit trail.
- *
- * <p>Unlike {@code /api/research} which runs the pipeline synchronously,
- * workflows persist state to the database so they can be resumed after failures.</p>
- *
- * <p>Endpoints:</p>
- * <ul>
- *   <li>{@code POST /api/workflow/start} — start a new research workflow</li>
- *   <li>{@code POST /api/workflow/{id}/resume} — resume a failed/paused workflow</li>
- *   <li>{@code GET  /api/workflow/{id}/status} — get current workflow state</li>
- *   <li>{@code GET  /api/workflow/{id}/audit} — get the full state transition history</li>
- * </ul>
- */
+/** Database-tracked research runs (audit + checkpoints); uses the same LangGraph pipeline as /api/research. */
 @Slf4j
 @RestController
 @RequestMapping("/api/workflow")

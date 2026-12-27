@@ -8,25 +8,7 @@ import org.springframework.stereotype.Component;
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * CONCEPT: LLM-as-Judge / Quality Gate
- *
- * <p>The Reviewer is the third agent in the pipeline. It evaluates the Writer's report
- * against a structured rubric (1-10 scale per dimension):</p>
- * <ul>
- *   <li>Faithfulness — is every claim grounded in the sources?</li>
- *   <li>Relevance — does the report answer the question?</li>
- *   <li>Completeness — are all available sources utilized?</li>
- *   <li>Clarity — is the report well-structured?</li>
- *   <li>Hallucination-free — does the report avoid fabricated information?</li>
- * </ul>
- *
- * <p>Verdicts: {@code PASS} (score >= 7), {@code NEEDS_REVISION} (5-7),
- * {@code FAIL} (< 5). On NEEDS_REVISION, the Orchestrator loops back to the Writer.</p>
- *
- * <p>Compare with {@link StructuredReviewerService} which does the same thing
- * declaratively via {@code @AiService} and returns a Java POJO.</p>
- */
+/** LangGraph reviewer node: rubric-based JSON verdict (PASS / NEEDS_REVISION / FAIL). */
 @Slf4j
 @Component
 public class ReviewerAgent {

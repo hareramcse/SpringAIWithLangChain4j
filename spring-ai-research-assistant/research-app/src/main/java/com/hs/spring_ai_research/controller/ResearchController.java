@@ -26,15 +26,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Main research endpoint — the primary entry point for user queries.
- *
- * <p>Endpoint: {@code POST /api/research}</p>
- * <p>Flow: Guardrails → Cache → Model Routing → LangGraph4j multi-agent pipeline → Output Check → Cache Store</p>
- *
- * <p>Also provides an SSE streaming endpoint ({@code GET /api/research/stream})
- * for real-time progress updates.</p>
- */
+/** Primary research API: guardrails → cache → LangGraph4j pipeline → optional SSE stream. */
 @Slf4j
 @RestController
 @RequestMapping("/api/research")

@@ -9,24 +9,7 @@ import org.springframework.stereotype.Service;
 
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * CONCEPT: Human-in-the-Loop (HITL)
- *
- * In production AI systems, not every decision should be fully automated.
- * Human-in-the-loop patterns add approval gates at critical points where:
- * - Stakes are high (e.g., publishing a report, sending an email)
- * - Confidence is low (e.g., reviewer scored the report poorly)
- * - Regulatory compliance requires human oversight
- *
- * This service implements a simple approval gate:
- * 1. Pipeline pauses and creates a "pending approval" request
- * 2. A human reviews the content via an API endpoint
- * 3. Human approves or rejects with optional feedback
- * 4. Pipeline resumes based on the decision
- *
- * The pipeline ID is returned to the caller so they can poll or
- * approve/reject asynchronously.
- */
+/** In-memory HITL queue exposed via /api/approvals; replace with durable storage for multi-instance prod. */
 @Slf4j
 @Service
 public class HumanApprovalGate {

@@ -17,6 +17,7 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
+    open-in-view: false
     show-sql: false
     properties:
       hibernate:
@@ -70,6 +71,8 @@ app:
     default-tenant: "default"
     max-tool-calls-per-session: 20
     audit-enabled: true
+    # When set, /api/admin, /api/dx, and /api/security require header X-API-Key
+    api-key: ${API_KEY:}
   strategy:
     task-model-map:
       RESEARCH: "gpt-4o"

@@ -15,7 +15,7 @@
 	<version>0.0.1-SNAPSHOT</version>
 	<packaging>pom</packaging>
 	<name>spring-ai-research-assistant</name>
-	<description>Multi-module teaching application: LangGraph4j multi-agent orchestration, RAG, evaluation, safety, workflow</description>
+	<description>Multi-module AI research assistant: LangGraph4j orchestration, RAG, evaluation, safety, workflow</description>
 
 	<modules>
 		<module>research-common</module>

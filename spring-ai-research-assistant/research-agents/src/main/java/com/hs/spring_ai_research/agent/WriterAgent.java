@@ -8,21 +8,7 @@ import org.springframework.stereotype.Component;
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * CONCEPT: Few-Shot Prompting + JSON Output
- *
- * <p>The Writer is the second agent in the pipeline. It transforms the Researcher's
- * raw brief into a structured, polished report in JSON format.</p>
- *
- * <p>The system prompt (in {@code resources/prompts/writer-system.txt}) uses few-shot
- * examples to show the LLM exactly what format the report should follow.</p>
- *
- * <p>Supports two modes:</p>
- * <ul>
- *   <li>{@link #writeReport} — first draft from a research brief</li>
- *   <li>{@link #reviseReport} — revision based on Reviewer feedback (used in the revision loop)</li>
- * </ul>
- */
+/** LangGraph writer node: draft and revise structured reports from the research brief. */
 @Slf4j
 @Component
 public class WriterAgent {

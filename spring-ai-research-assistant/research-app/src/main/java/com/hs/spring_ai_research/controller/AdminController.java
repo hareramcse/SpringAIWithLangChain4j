@@ -18,20 +18,7 @@ import com.hs.spring_ai_research.observability.TraceInterceptor;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Observability and admin endpoints — costs, cache stats, and LLM traces.
- *
- * <p>Endpoints:</p>
- * <ul>
- *   <li>{@code GET /api/admin/costs} — total cost breakdown by model and operation</li>
- *   <li>{@code GET /api/admin/costs/recent} — last N cost entries</li>
- *   <li>{@code GET /api/admin/cache/stats} — semantic cache hit/miss stats</li>
- *   <li>{@code GET /api/admin/traces} — recent LLM call traces</li>
- *   <li>{@code GET /api/admin/traces/summary} — aggregated trace metrics</li>
- * </ul>
- *
- * <p>In production, these would be behind authentication and authorization.</p>
- */
+/** Costs, semantic cache stats, and LLM traces. Requires {@code X-API-Key} when {@code app.security.api-key} is set. */
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor

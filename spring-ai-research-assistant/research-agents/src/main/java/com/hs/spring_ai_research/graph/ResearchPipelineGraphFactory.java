@@ -22,9 +22,7 @@ import com.hs.spring_ai_research.agent.WriterAgent;
 
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Builds the LangGraph4j {@link CompiledGraph} for Researcher → Writer → Reviewer (+ revision / HITL).
- */
+/** Compiles the Researcher → Writer → Reviewer LangGraph4j graph (revision loop + HITL branch). */
 @Slf4j
 @Component
 public class ResearchPipelineGraphFactory {

@@ -16,19 +16,7 @@ import com.hs.spring_ai_research.agent.HumanApprovalGate.PendingApproval;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * CONCEPT: Human-in-the-Loop (HITL)
- *
- * <p>REST endpoints for the human approval workflow. When the Orchestrator produces
- * a borderline-quality report, it pauses for human review.</p>
- *
- * <p>Endpoints:</p>
- * <ul>
- *   <li>{@code GET  /api/approvals} — list all pending approvals</li>
- *   <li>{@code GET  /api/approvals/{id}} — view a specific approval request</li>
- *   <li>{@code POST /api/approvals/{id}/decide} — approve or reject with feedback</li>
- * </ul>
- */
+/** Human approval queue for borderline LangGraph pipeline results (in-memory; swap for persistent store in prod). */
 @RestController
 @RequestMapping("/api/approvals")
 @RequiredArgsConstructor

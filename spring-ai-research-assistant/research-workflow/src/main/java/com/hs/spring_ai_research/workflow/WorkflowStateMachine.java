@@ -9,18 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Core state machine: validates transitions, persists state, creates audit entries.
- *
- * Every state change goes through this class. It ensures:
- * 1. The transition is valid (RESEARCHING -> WRITING is ok, RESEARCHING -> COMPLETED is not)
- * 2. The state is persisted to DB (crash recovery)
- * 3. An audit entry is created (traceability)
- * 4. Checkpoint data is saved (resumability)
- *
- * This replaces ad-hoc "if/else" agent coordination with a deterministic,
- * auditable, resumable state machine.
- */
+/** JPA-backed workflow transitions, audit trail, and checkpoint blobs for /api/workflow. */
 @Slf4j
 @Service
 @RequiredArgsConstructor

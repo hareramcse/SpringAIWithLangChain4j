@@ -15,17 +15,7 @@ import com.hs.spring_ai_research.dto.ErrorResponse;
 
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Catches exceptions from all controllers and returns a standardized {@link ErrorResponse}.
- *
- * <p>Handled exceptions:</p>
- * <ul>
- *   <li>Validation errors → 400 with field-level messages</li>
- *   <li>File too large → 413</li>
- *   <li>Guardrail blocked → 400 with the block reason</li>
- *   <li>Unhandled exceptions → 500 (details logged, not exposed to client)</li>
- * </ul>
- */
+/** Maps validation, guardrail, upload, and unexpected errors to {@link ErrorResponse}. */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
