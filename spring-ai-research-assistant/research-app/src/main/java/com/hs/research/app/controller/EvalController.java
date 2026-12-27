@@ -1,8 +1,6 @@
 package com.hs.research.app.controller;
 
 import java.util.List;
-import java.util.Map;
-
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.ResponseEntity;
@@ -19,7 +17,6 @@ import com.hs.research.eval.service.ABTestService;
 import com.hs.research.eval.service.EvaluationService;
 import com.hs.research.eval.service.EvaluationService.EvalResult;
 import com.hs.research.eval.evaluation.GoldDatasetLoader;
-import com.hs.research.eval.evaluation.RegressionTestRunner;
 import com.hs.research.rag.service.AdvancedRagService;
 
 import dev.langchain4j.data.segment.TextSegment;
@@ -27,7 +24,7 @@ import dev.langchain4j.model.chat.ChatModel;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 
-/** RAG quality metrics, gold-dataset regression (RAG + fast model), and prompt/model A/B tests. */
+/** RAG quality metrics and prompt/model A/B tests on gold datasets. */
 @Slf4j
 @RestController
 @RequestMapping("/api/eval")
@@ -37,7 +34,6 @@ public class EvalController {
 
 	private final AdvancedRagService ragService;
 	private final EvaluationService evaluationService;
-	private final RegressionTestRunner regressionTestRunner;
 	private final ABTestService abTestService;
 	private final GoldDatasetLoader goldDatasetLoader;
 	private final ChatModel fastModel;
@@ -45,13 +41,11 @@ public class EvalController {
 	public EvalController(
 			AdvancedRagService ragService,
 			EvaluationService evaluationService,
-			RegressionTestRunner regressionTestRunner,
 			ABTestService abTestService,
 			GoldDatasetLoader goldDatasetLoader,
 			@Qualifier("fastModel") ChatModel fastModel) {
 		this.ragService = ragService;
 		this.evaluationService = evaluationService;
-		this.regressionTestRunner = regressionTestRunner;
 		this.abTestService = abTestService;
 		this.goldDatasetLoader = goldDatasetLoader;
 		this.fastModel = fastModel;
@@ -89,28 +83,6 @@ public class EvalController {
 				evalResult.hallucinationFree(), evalResult.overallScore(), evalResult.verdict());
 
 		return ResponseEntity.ok(response);
-	}
-
-	// ── Regression testing ──────────────────────────────────────────────────────
-
-	/** Runs all gold dataset queries through the pipeline and detects quality regressions. */
-	@PostMapping("/regression")
-	public ResponseEntity<?> runRegressionTest(@RequestParam(required = false) String tag) {
-		log.info("Running regression test suite (tag filter: {})", tag);
-		RegressionTestRunner.RegressionReport report = regressionTestRunner.run(tag);
-		return ResponseEntity.ok(report);
-	}
-
-	/**
-	 * Get the last regression test run results.
-	 */
-	@GetMapping("/regression/last")
-	public ResponseEntity<?> getLastRegressionRun() {
-		RegressionTestRunner.RegressionReport lastRun = regressionTestRunner.getLastRun();
-		if (lastRun == null) {
-			return ResponseEntity.ok(Map.of("message", "No regression tests have been run yet"));
-		}
-		return ResponseEntity.ok(lastRun);
 	}
 
 	// ── A/B testing ─────────────────────────────────────────────────────────────

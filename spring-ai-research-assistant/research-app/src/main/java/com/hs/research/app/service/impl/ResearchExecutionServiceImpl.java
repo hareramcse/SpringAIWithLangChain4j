@@ -2,6 +2,7 @@ package com.hs.research.app.service.impl;
 
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.hs.research.common.dto.ResearchResponse;
@@ -12,8 +13,6 @@ import com.hs.research.agents.service.OrchestratorService;
 import com.hs.research.agents.service.OrchestratorService.OrchestratorResult;
 import com.hs.research.app.service.ResearchExecutionService;
 import com.hs.research.infra.service.SemanticCacheService;
-import com.hs.research.rag.config.RagSettings;
-
 import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,7 +26,9 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 	private final SemanticCacheService cacheService;
 	private final ModelRouter modelRouter;
 	private final OrchestratorService orchestratorService;
-	private final RagSettings ragSettings;
+
+	@Value("${app.rag.strict-knowledge-base-only}")
+	private boolean strictKnowledgeBaseOnly;
 
 	@Override
 	@Observed(name = "research.execute", contextualName = "research-pipeline")
@@ -46,7 +47,7 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 		}
 		String safeQuestion = guardrailResult.processedInput();
 
-		boolean useSemanticCache = !ragSettings.isStrictKnowledgeBaseOnly();
+		boolean useSemanticCache = !strictKnowledgeBaseOnly;
 		if (useSemanticCache && !skipCache) {
 			Optional<String> cached = cacheService.lookup(safeQuestion);
 			if (cached.isPresent()) {

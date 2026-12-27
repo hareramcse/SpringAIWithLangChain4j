@@ -1,22 +1,21 @@
+# Production configuration (default). Local dev: SPRING_PROFILES_ACTIVE=development
 spring:
   application:
-    name: "spring-ai-research-assistant"
+    name: spring-ai-research-assistant
   profiles:
-    active: ${SPRING_PROFILES_ACTIVE:dev}
+    active: ${SPRING_PROFILES_ACTIVE:}
   docker:
     compose:
-      # Off by default: spring-boot-docker-compose auto-enables when on the classpath.
-      # Turn on via profile dev/development or DOCKER_COMPOSE_ENABLED=true.
-      enabled: ${DOCKER_COMPOSE_ENABLED:false}
+      enabled: false
       file: ../docker-compose.yml
       lifecycle-management: start_only
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5433/research_db}
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:password}
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
     show-sql: false
     properties:
@@ -48,18 +47,16 @@ langchain4j:
 
 app:
   rag:
-    # Load sample-ai-research.txt when the embeddings table is empty; rebuild BM25 from pgvector on every startup.
-    bootstrap-sample-kb: ${BOOTSTRAP_SAMPLE_KB:true}
-    # When true, pipeline and follow-up chat use retrieved KB chunks only (semantic cache is disabled).
-    strict-knowledge-base-only: ${STRICT_KB_ONLY:true}
-    min-vector-score: ${RAG_MIN_VECTOR_SCORE:0.45}
-    min-rerank-score: ${RAG_MIN_RERANK_SCORE:7}
+    bootstrap-sample-kb: false
+    strict-knowledge-base-only: true
+    min-vector-score: 0.45
+    min-rerank-score: 7
   pgvector:
-    host: ${DB_HOST:localhost}
-    port: ${DB_PORT:5433}
-    database: ${DB_NAME:research_db}
-    user: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:password}
+    host: ${DB_HOST}
+    port: ${DB_PORT}
+    database: ${DB_NAME}
+    user: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     table: research_embeddings
     dimension: 512
   cache:
@@ -75,30 +72,25 @@ app:
     max-concurrent-llm-calls: 5
     queue-capacity: 20
   security:
-    default-tenant: "default"
+    default-tenant: default
     max-tool-calls-per-session: 20
     audit-enabled: true
-    # When set, /api/admin, /api/dx, and /api/security require header X-API-Key
-    api-key: ${API_KEY:}
+    api-key: ${API_KEY}
   strategy:
     task-model-map:
-      RESEARCH: "gpt-4o"
-      WRITING: "gpt-4o"
-      REVIEW: "gpt-4o-mini"
-      CLASSIFICATION: "gpt-4o-mini"
-      EXTRACTION: "gpt-4o-mini"
+      RESEARCH: gpt-4o
+      WRITING: gpt-4o
+      REVIEW: gpt-4o-mini
+      CLASSIFICATION: gpt-4o-mini
+      EXTRACTION: gpt-4o-mini
+
 springdoc:
-  swagger-ui:
-    path: /swagger-ui.html
-    tags-sorter: alpha
-    operations-sorter: alpha
   api-docs:
-    path: /v3/api-docs
-  show-actuator: false
+    enabled: false
+  swagger-ui:
+    enabled: false
 
 management:
-  # spring-boot-starter-opentelemetry enables OTLP metrics export to localhost:4318 by default;
-  # turn off unless you run a collector (set OTEL_METRICS_EXPORT_ENABLED=true and optional url).
   otlp:
     metrics:
       export:
@@ -120,23 +112,27 @@ management:
     tracing:
       export:
         otlp:
-          # Langfuse OTLP (EU default). US: https://us.cloud.langfuse.com/api/public/otel/v1/traces
-          # Self-hosted (v3.22+): http://localhost:3000/api/public/otel/v1/traces
           endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:https://cloud.langfuse.com/api/public/otel/v1/traces}
           headers:
-            Authorization: "Bearer ${LANGFUSE_SECRET_KEY:}"
+            Authorization: Bearer ${LANGFUSE_SECRET_KEY:}
             langfuse-project-id: ${LANGFUSE_PROJECT_ID:}
             x-langfuse-ingestion-version: "4"
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus,custom-costs
+        include: health,info,metrics
   endpoint:
     health:
       show-details: when-authorized
   info:
     env:
       enabled: true
+
+logging:
+  level:
+    root: WARN
+    com.hs.research: INFO
+    org.bsc.langgraph4j: WARN
 
 info:
   app:

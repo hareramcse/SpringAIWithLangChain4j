@@ -1,0 +1,54 @@
+# Development overrides — activate with SPRING_PROFILES_ACTIVE=development
+spring:
+  docker:
+    compose:
+      enabled: ${DOCKER_COMPOSE_ENABLED:true}
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/research_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:password}
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+langchain4j:
+  open-ai:
+    chat-model:
+      log-requests: true
+      log-responses: true
+
+app:
+  rag:
+    bootstrap-sample-kb: true
+  pgvector:
+    host: ${DB_HOST:localhost}
+    port: ${DB_PORT:5433}
+    database: ${DB_NAME:research_db}
+    user: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:password}
+  security:
+    api-key: ${API_KEY:}
+
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  show-actuator: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,custom-costs
+
+logging:
+  level:
+    root: INFO
+    com.hs.research: DEBUG
+    dev.langchain4j: DEBUG
+    org.bsc.langgraph4j: INFO

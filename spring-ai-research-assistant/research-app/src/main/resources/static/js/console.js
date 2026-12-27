@@ -14,7 +14,7 @@ const pipelineSteps = [
   { key: "done", label: "Done" },
 ];
 
-let resultCache = { report: "", brief: "", review: "", meta: "" };
+let resultCache = { report: "", brief: "", review: "", meta: "", lastStatus: null };
 
 function apiKey() {
   return document.getElementById("apiKey").value.trim();
@@ -67,12 +67,34 @@ function setPipelineStep(index) {
 function setStatusPill(status) {
   const el = document.getElementById("resultStatus");
   if (!el) return;
-  el.textContent = status || "Waiting…";
+  const label = status || "Ready";
+  el.textContent = label;
   el.className = "status-pill";
-  if (status === "COMPLETED" || status === "CACHED") el.classList.add("ok");
+  if (!status || status === "Ready") el.classList.add("idle");
+  else if (status === "Running…") el.classList.add("live");
+  else if (status === "COMPLETED" || status === "CACHED") el.classList.add("ok");
   else if (status === "AWAITING_APPROVAL" || status === "PARTIAL") el.classList.add("warn");
   else if (status === "NO_DATA") el.classList.add("warn");
-  else if (status === "BLOCKED" || status === "MODERATED" || status === "FAILED") el.classList.add("err");
+  else if (status === "BLOCKED" || status === "MODERATED" || status === "FAILED" || status === "Error") {
+    el.classList.add("err");
+  }
+}
+
+function restoreFlowResults() {
+  if (resultCache.lastStatus) {
+    setStatusPill(resultCache.lastStatus);
+    setPipelineStep(4);
+    showResultTab("report");
+  } else {
+    setStatusPill("Ready");
+    setPipelineStep(-1);
+    const out = document.getElementById("resultOut");
+    if (out && !resultCache.report) {
+      out.textContent = "Run step 2 to see output here.";
+    } else if (out) {
+      showResultTab("report");
+    }
+  }
 }
 
 function showResultTab(tab) {
@@ -100,7 +122,9 @@ function applyResearchResult(data) {
     approvalPipelineId: data.approvalPipelineId,
     error: data.error,
   }, null, 2);
+  resultCache.lastStatus = data.status;
   setStatusPill(data.status);
+  setPipelineStep(4);
   showResultTab("report");
   if (data.status === "AWAITING_APPROVAL") {
     toast("Reviewer sent this to human approval — open Approvals in the sidebar.");
@@ -165,7 +189,7 @@ function flowPanel() {
     <div class="card step-card">
       <div class="step-tag">Step 3</div>
       <h2>Results</h2>
-      <span class="status-pill" id="resultStatus">Waiting…</span>
+      <span class="status-pill idle" id="resultStatus">Ready</span>
       <div class="result-tabs">
         <button type="button" class="tab-btn active" data-tab="report">Report</button>
         <button type="button" class="tab-btn" data-tab="brief">Research brief</button>
@@ -227,10 +251,6 @@ function toolsPanel() {
       <textarea id="evalQ" placeholder="Question to score" rows="2"></textarea>
       <textarea id="evalA" placeholder="Optional answer" rows="2" style="margin-top:0.5rem"></textarea>
       <button class="btn" id="evalRun" style="margin-top:0.5rem">Run single eval</button>
-      <div style="display:flex;gap:0.5rem;margin-top:0.5rem">
-        <button class="btn secondary" id="regressionRun">Regression suite</button>
-        <button class="btn secondary" id="regressionLast">Last report</button>
-      </div>
       <pre class="out" id="evalOut" style="margin-top:0.75rem">—</pre>
     </details>
 
@@ -313,9 +333,12 @@ function bindFlow() {
     } catch (e) {
       toast(e.message, true);
       setPipelineStep(0);
+      resultCache.lastStatus = "Error";
       setStatusPill("Error");
     }
   };
+
+  restoreFlowResults();
 
   document.getElementById("runConversation").onclick = async () => {
     const sessionId = document.getElementById("sessionId").value.trim();
@@ -411,17 +434,6 @@ function bindTools() {
       document.getElementById("evalOut").textContent = JSON.stringify(r, null, 2);
     } catch (e) { toast(e.message, true); }
   };
-  document.getElementById("regressionRun").onclick = async () => {
-    try {
-      document.getElementById("evalOut").textContent = JSON.stringify(await api("/api/eval/regression", { method: "POST" }), null, 2);
-    } catch (e) { toast(e.message, true); }
-  };
-  document.getElementById("regressionLast").onclick = async () => {
-    try {
-      document.getElementById("evalOut").textContent = JSON.stringify(await api("/api/eval/regression/last"), null, 2);
-    } catch (e) { toast(e.message, true); }
-  };
-
   document.getElementById("loadOps").onclick = async () => {
     try {
       const [costs, cache, traces] = await Promise.all([

@@ -121,7 +121,7 @@
           <li><code>OPENAI_API_KEY</code> — required for LLM and embeddings</li>
           <li><code>DB_URL</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code> — PostgreSQL (default port <code>5433</code> in dev)</li>
           <li><code>API_KEY</code> — if set, send header <code>X-API-Key</code> for admin/DX/security routes</li>
-          <li><code>SPRING_PROFILES_ACTIVE=prod</code> — validate schema, disable Swagger, stricter logging</li>
+          <li><code>application.yml</code> — production (default). <code>SPRING_PROFILES_ACTIVE=development</code> loads <code>application-development.yml</code>.</li>
           <li><code>DOCKER_COMPOSE_ENABLED=true</code> — start root <code>docker-compose.yml</code> from dev profile</li>
           <li><code>LANGFUSE_ENABLED=true</code>, <code>LANGFUSE_SECRET_KEY</code>, <code>LANGFUSE_PROJECT_ID</code> — OTLP traces to Langfuse (LangChain4j GenAI observations)</li>
           <li><code>OTEL_EXPORTER_OTLP_TRACES_ENDPOINT</code> — optional EU/US/self-hosted Langfuse URL</li>
@@ -134,7 +134,7 @@ mvn -pl research-app spring-boot:run</pre>
       <div class="card">
         <h2>Production notes</h2>
         <ul>
-          <li>Use profile <code>prod</code> and external secrets; do not rely on default DB passwords.</li>
+          <li>Production uses <code>application.yml</code> with required <code>DB_*</code> and <code>API_KEY</code>; development profile adds local defaults.</li>
           <li>Replace in-memory <code>HumanApprovalGate</code> and consider LangGraph4j checkpoint savers for true mid-run resume.</li>
           <li>Put authentication (API gateway or Spring Security) in front of all <code>/api/*</code> routes as needed.</li>
         </ul>

@@ -4,11 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
 import com.hs.research.agents.service.ConversationalResearchService;
-import com.hs.research.rag.config.RagSettings;
 import com.hs.research.rag.service.AdvancedRagService;
 
 import dev.langchain4j.data.message.AiMessage;
@@ -26,24 +26,24 @@ import lombok.extern.slf4j.Slf4j;
 public class ConversationalResearchServiceImpl implements ConversationalResearchService {
 
 	private final AdvancedRagService ragService;
-	private final RagSettings ragSettings;
+	private final boolean strictKnowledgeBaseOnly;
 	private final ChatMemoryProvider chatMemoryProvider;
 	private final ChatModel fastModel;
 
 	public ConversationalResearchServiceImpl(
 			AdvancedRagService ragService,
-			RagSettings ragSettings,
+			@Value("${app.rag.strict-knowledge-base-only}") boolean strictKnowledgeBaseOnly,
 			ChatMemoryProvider chatMemoryProvider,
 			@Qualifier("fastModel") ChatModel fastModel) {
 		this.ragService = ragService;
-		this.ragSettings = ragSettings;
+		this.strictKnowledgeBaseOnly = strictKnowledgeBaseOnly;
 		this.chatMemoryProvider = chatMemoryProvider;
 		this.fastModel = fastModel;
 	}
 
 	@Override
 	public String chat(String sessionId, String message) {
-		String systemText = ragSettings.isStrictKnowledgeBaseOnly()
+		String systemText = strictKnowledgeBaseOnly
 				? KnowledgeBaseGrounding.STRICT_CONVERSATION_SYSTEM
 				: """
 						You are a research assistant that helps users explore research findings.
@@ -57,7 +57,7 @@ public class ConversationalResearchServiceImpl implements ConversationalResearch
 		}
 		String kbContext = ragService.formatAsContext(segments);
 
-		String userContent = ragSettings.isStrictKnowledgeBaseOnly()
+		String userContent = strictKnowledgeBaseOnly
 				? """
 						Knowledge base context (answer ONLY from this):
 						%s

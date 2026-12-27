@@ -7,9 +7,8 @@ import java.util.Map;
 
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
-import com.hs.research.rag.config.RagSettings;
 
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
@@ -41,17 +40,20 @@ public class HybridRetriever {
 	private final BM25Retriever bm25Retriever;
 	private final EmbeddingModel embeddingModel;
 	private final EmbeddingStore<TextSegment> embeddingStore;
-	private final RagSettings ragSettings;
+	private final boolean strictKnowledgeBaseOnly;
+	private final double minVectorScore;
 
 	public HybridRetriever(
 			BM25Retriever bm25Retriever,
 			EmbeddingModel embeddingModel,
 			@Qualifier("researchEmbeddingStore") EmbeddingStore<TextSegment> embeddingStore,
-			RagSettings ragSettings) {
+			@Value("${app.rag.strict-knowledge-base-only}") boolean strictKnowledgeBaseOnly,
+			@Value("${app.rag.min-vector-score}") double minVectorScore) {
 		this.bm25Retriever = bm25Retriever;
 		this.embeddingModel = embeddingModel;
 		this.embeddingStore = embeddingStore;
-		this.ragSettings = ragSettings;
+		this.strictKnowledgeBaseOnly = strictKnowledgeBaseOnly;
+		this.minVectorScore = minVectorScore;
 	}
 
 	// ── Public API ──────────────────────────────────────────────────────────────
@@ -77,7 +79,7 @@ public class HybridRetriever {
 		EmbeddingSearchRequest searchRequest = EmbeddingSearchRequest.builder()
 				.queryEmbedding(queryEmbedding)
 				.maxResults(maxResults)
-				.minScore(ragSettings.effectiveMinVectorScore())
+				.minScore(strictKnowledgeBaseOnly ? minVectorScore : 0.25)
 				.build();
 		List<EmbeddingMatch<TextSegment>> matches = embeddingStore.search(searchRequest).matches();
 		return matches.stream().map(EmbeddingMatch::embedded).toList();

@@ -142,6 +142,8 @@ textarea { min-height: 100px; resize: vertical; font-family: inherit; }
   display: inline-block; font-size: 0.75rem; padding: 0.2rem 0.55rem;
   border-radius: 999px; background: #243044; color: var(--muted); margin-bottom: 0.5rem;
 }
+.status-pill.idle { color: var(--muted); }
+.status-pill.live { color: var(--accent); }
 .status-pill.ok { color: var(--ok); }
 .status-pill.warn { color: var(--warn); }
 .status-pill.err { color: var(--err); }

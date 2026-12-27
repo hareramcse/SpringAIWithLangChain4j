@@ -6,8 +6,6 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
-import com.hs.research.rag.config.RagSettings;
-
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 
@@ -17,15 +15,15 @@ import lombok.extern.slf4j.Slf4j;
 public class WriterAgent {
 
 	private final ChatModel powerfulModel;
-	private final RagSettings ragSettings;
+	private final boolean strictKnowledgeBaseOnly;
 	private final String systemPrompt;
 
 	public WriterAgent(
 			@Qualifier("powerfulModel") ChatModel powerfulModel,
-			RagSettings ragSettings,
+			@Value("${app.rag.strict-knowledge-base-only}") boolean strictKnowledgeBaseOnly,
 			@Value("classpath:prompts/writer-system.txt") Resource systemPromptResource) throws Exception {
 		this.powerfulModel = powerfulModel;
-		this.ragSettings = ragSettings;
+		this.strictKnowledgeBaseOnly = strictKnowledgeBaseOnly;
 		this.systemPrompt = new String(systemPromptResource.getContentAsByteArray());
 	}
 
@@ -91,10 +89,10 @@ public class WriterAgent {
 	}
 
 	private String buildPromptHeader(String knowledgeBaseContext) {
-		String head = ragSettings.isStrictKnowledgeBaseOnly()
+		String head = strictKnowledgeBaseOnly
 				? systemPrompt + "\n\n" + KnowledgeBaseGrounding.STRICT_WRITER_ADDENDUM
 				: systemPrompt;
-		if (!ragSettings.isStrictKnowledgeBaseOnly()
+		if (!strictKnowledgeBaseOnly
 				|| knowledgeBaseContext == null
 				|| knowledgeBaseContext.isBlank()) {
 			return head;

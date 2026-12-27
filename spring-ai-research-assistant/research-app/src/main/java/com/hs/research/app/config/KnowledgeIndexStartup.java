@@ -47,7 +47,7 @@ public class KnowledgeIndexStartup {
 	@Value("${app.pgvector.table:research_embeddings}")
 	private String embeddingsTable;
 
-	@Value("${app.rag.bootstrap-sample-kb:true}")
+	@Value("${app.rag.bootstrap-sample-kb}")
 	private boolean bootstrapSampleKb;
 
 	@Order(100)

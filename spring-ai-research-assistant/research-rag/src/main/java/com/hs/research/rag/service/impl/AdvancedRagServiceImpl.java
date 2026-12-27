@@ -6,9 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
-import com.hs.research.rag.config.RagSettings;
 import com.hs.research.rag.rag.ContextualCompressor;
 import com.hs.research.rag.rag.HybridRetriever;
 import com.hs.research.rag.rag.MetadataFilter;
@@ -29,7 +28,8 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 	private final MetadataFilter metadataFilter;
 	private final ReRankingService reRankingService;
 	private final ContextualCompressor contextualCompressor;
-	private final RagSettings ragSettings;
+	private final boolean strictKnowledgeBaseOnly;
+	private final int minRerankScore;
 
 	public AdvancedRagServiceImpl(
 			HybridRetriever hybridRetriever,
@@ -37,13 +37,15 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 			MetadataFilter metadataFilter,
 			ReRankingService reRankingService,
 			ContextualCompressor contextualCompressor,
-			RagSettings ragSettings) {
+			@Value("${app.rag.strict-knowledge-base-only}") boolean strictKnowledgeBaseOnly,
+			@Value("${app.rag.min-rerank-score}") int minRerankScore) {
 		this.hybridRetriever = hybridRetriever;
 		this.queryPlanner = queryPlanner;
 		this.metadataFilter = metadataFilter;
 		this.reRankingService = reRankingService;
 		this.contextualCompressor = contextualCompressor;
-		this.ragSettings = ragSettings;
+		this.strictKnowledgeBaseOnly = strictKnowledgeBaseOnly;
+		this.minRerankScore = minRerankScore;
 	}
 
 	private static final int INITIAL_RETRIEVAL_COUNT = 15;
@@ -87,8 +89,8 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 		List<TextSegment> reRanked = applyRelevanceThreshold(
 				reRankingService.rank(query, retrieved, RERANK_TOP_K));
 		log.info("Step 4 - Re-Ranking: {} segments (strictKb={}, minScore>={})",
-				reRanked.size(), ragSettings.isStrictKnowledgeBaseOnly(),
-				ragSettings.effectiveMinRerankScore());
+				reRanked.size(), strictKnowledgeBaseOnly,
+				strictKnowledgeBaseOnly ? minRerankScore : 1);
 
 		if (reRanked.isEmpty()) {
 			log.warn("No segments passed relevance threshold — pipeline returning empty");
@@ -119,7 +121,7 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 	}
 
 	private List<TextSegment> applyRelevanceThreshold(List<RankedSegment> ranked) {
-		int minScore = ragSettings.effectiveMinRerankScore();
+		int minScore = strictKnowledgeBaseOnly ? minRerankScore : 1;
 		return ranked.stream()
 				.filter(r -> r.score() >= minScore)
 				.map(RankedSegment::segment)

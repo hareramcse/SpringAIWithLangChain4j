@@ -10,7 +10,6 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
-import com.hs.research.rag.config.RagSettings;
 import com.hs.research.rag.service.AdvancedRagService;
 
 import dev.langchain4j.data.segment.TextSegment;
@@ -24,17 +23,17 @@ public class ResearcherAgent {
 
 	private final ChatModel powerfulModel;
 	private final AdvancedRagService ragService;
-	private final RagSettings ragSettings;
+	private final boolean strictKnowledgeBaseOnly;
 	private final String systemPrompt;
 
 	public ResearcherAgent(
 			@Qualifier("powerfulModel") ChatModel powerfulModel,
 			AdvancedRagService ragService,
-			RagSettings ragSettings,
+			@Value("${app.rag.strict-knowledge-base-only}") boolean strictKnowledgeBaseOnly,
 			@Value("classpath:prompts/researcher-system.txt") Resource systemPromptResource) throws Exception {
 		this.powerfulModel = powerfulModel;
 		this.ragService = ragService;
-		this.ragSettings = ragSettings;
+		this.strictKnowledgeBaseOnly = strictKnowledgeBaseOnly;
 		this.systemPrompt = new String(systemPromptResource.getContentAsByteArray());
 	}
 
@@ -59,7 +58,7 @@ public class ResearcherAgent {
 		}
 
 		String context = ragService.formatAsContext(retrievedSegments);
-		String promptHead = ragSettings.isStrictKnowledgeBaseOnly()
+		String promptHead = strictKnowledgeBaseOnly
 				? systemPrompt + "\n\n" + KnowledgeBaseGrounding.STRICT_RESEARCHER_ADDENDUM
 				: systemPrompt;
 
@@ -75,7 +74,7 @@ public class ResearcherAgent {
 		String researchBrief = powerfulModel.chat(fullPrompt);
 		log.info("Researcher Agent: completed research brief ({} chars)", researchBrief.length());
 
-		if (ragSettings.isStrictKnowledgeBaseOnly() && KnowledgeBaseGrounding.isInsufficient(researchBrief)) {
+		if (strictKnowledgeBaseOnly && KnowledgeBaseGrounding.isInsufficient(researchBrief)) {
 			log.warn("Researcher Agent: model reported insufficient KB evidence");
 			return insufficientResult(
 					"No relevant information found in the knowledge base for this question.");

@@ -5,9 +5,8 @@ import java.util.Comparator;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
-import com.hs.research.rag.config.RagSettings;
 import com.hs.research.rag.service.RankedSegment;
 import com.hs.research.rag.service.ReRankingService;
 
@@ -20,13 +19,13 @@ import lombok.extern.slf4j.Slf4j;
 public class ReRankingServiceImpl implements ReRankingService {
 
 	private final ChatModel fastModel;
-	private final RagSettings ragSettings;
+	private final boolean strictKnowledgeBaseOnly;
 
 	public ReRankingServiceImpl(
 			@Qualifier("fastModel") ChatModel fastModel,
-			RagSettings ragSettings) {
+			@Value("${app.rag.strict-knowledge-base-only}") boolean strictKnowledgeBaseOnly) {
 		this.fastModel = fastModel;
-		this.ragSettings = ragSettings;
+		this.strictKnowledgeBaseOnly = strictKnowledgeBaseOnly;
 	}
 
 	@Override
@@ -70,7 +69,7 @@ public class ReRankingServiceImpl implements ReRankingService {
 			String response = fastModel.chat(prompt).trim();
 			return Integer.parseInt(response.replaceAll("[^0-9]", "").substring(0, 1));
 		} catch (Exception e) {
-			int fallback = ragSettings.isStrictKnowledgeBaseOnly() ? 1 : 5;
+			int fallback = strictKnowledgeBaseOnly ? 1 : 5;
 			log.warn("Failed to parse re-ranking score, defaulting to {}: {}", fallback, e.getMessage());
 			return fallback;
 		}
