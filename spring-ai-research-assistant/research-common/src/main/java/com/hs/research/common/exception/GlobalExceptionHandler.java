@@ -36,7 +36,7 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(MaxUploadSizeExceededException.class)
 	public ResponseEntity<ErrorResponse> handleMaxUploadSize(
 			MaxUploadSizeExceededException ex, WebRequest request) {
-		return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(new ErrorResponse(
+		return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(new ErrorResponse(
 				413, "File Too Large", "File size exceeds the maximum allowed limit of 20MB.",
 				request.getDescription(false), Instant.now()));
 	}

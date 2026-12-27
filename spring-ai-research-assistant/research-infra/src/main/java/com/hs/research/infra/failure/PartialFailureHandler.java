@@ -66,7 +66,6 @@ public class PartialFailureHandler {
 		return new PipelineResult(pipelineName, status, results);
 	}
 
-	@SuppressWarnings("unchecked")
 	private <T> StepResult<T> executeStepInternal(PipelineStep<T> step) {
 		return executeStep(step.name(), step.action(), step.fallback());
 	}

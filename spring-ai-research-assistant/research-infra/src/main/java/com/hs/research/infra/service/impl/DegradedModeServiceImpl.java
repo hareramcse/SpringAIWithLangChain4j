@@ -5,8 +5,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.stereotype.Service;
 
 import com.hs.research.infra.service.DegradedModeService;
-import com.hs.research.infra.service.DegradedModeService.DegradationLevel;
-
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j

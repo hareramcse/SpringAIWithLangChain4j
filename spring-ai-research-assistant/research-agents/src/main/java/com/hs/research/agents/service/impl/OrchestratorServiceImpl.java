@@ -3,7 +3,9 @@ package com.hs.research.agents.service.impl;
 import java.util.Map;
 
 import org.bsc.langgraph4j.CompiledGraph;
+import org.bsc.langgraph4j.GraphInput;
 import org.bsc.langgraph4j.GraphStateException;
+import org.bsc.langgraph4j.RunnableConfig;
 import org.springframework.stereotype.Service;
 
 import com.hs.research.agents.graph.ResearchPipelineGraphFactory;
@@ -37,7 +39,8 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 					ResearchPipelineState.TOTAL_AGENT_CALLS, 0,
 					ResearchPipelineState.STARTED_AT_MS, startTime);
 
-			ResearchPipelineState finalState = graph.invoke(inputs)
+			ResearchPipelineState finalState = graph
+					.invoke(GraphInput.args(inputs), RunnableConfig.empty())
 					.orElseThrow(() -> new IllegalStateException("LangGraph returned empty state"));
 
 			long duration = System.currentTimeMillis() - startTime;
