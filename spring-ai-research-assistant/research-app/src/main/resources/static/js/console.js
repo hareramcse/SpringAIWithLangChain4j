@@ -31,7 +31,8 @@ async function api(path, options = {}) {
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) {
     const msg = data?.message || data?.error || res.statusText;
-    throw new Error(`${res.status}: ${msg}`);
+    const hint = res.status === 401 ? " (set X-API-Key in the sidebar for admin routes)" : "";
+    throw new Error(`${res.status}: ${msg}${hint}`);
   }
   return data;
 }
@@ -83,6 +84,16 @@ function researchPanel() {
       <div class="card"><h2>Metadata</h2><pre class="out" id="outMeta">—</pre></div>
     </div>
     <div class="card"><h2>Research brief & review</h2><pre class="out" id="outExtra">—</pre></div>
+    <div class="card">
+      <h2>Follow-up conversation</h2>
+      <p class="hint" style="font-size:0.85rem;opacity:0.85;margin:0 0 0.5rem">Uses chat memory per session after you have run research (same session id keeps context).</p>
+      <label class="field-label" for="sessionId">Session ID</label>
+      <input type="text" id="sessionId" placeholder="e.g. my-session-1" />
+      <label class="field-label" for="followUp" style="margin-top:0.5rem">Message</label>
+      <textarea id="followUp" placeholder="Ask a follow-up about the report"></textarea>
+      <button class="btn secondary" id="runConversation" style="margin-top:0.5rem">Send</button>
+      <pre class="out" id="outConversation" style="margin-top:0.75rem">—</pre>
+    </div>
   `;
 }
 
@@ -98,14 +109,22 @@ function knowledgePanel() {
       </div>
       <div class="card">
         <h2>Ingest text (data pipeline)</h2>
-        <input type="text" id="src" placeholder="Source name" />
+        <p class="hint" style="font-size:0.85rem;opacity:0.85;margin:0 0 0.5rem"><code>POST /api/data/ingest</code> — cleaning, dedupe, versioning.</p>
+        <input type="text" id="src" placeholder="Source name (required)" />
+        <label class="field-label" for="ingestCategory">Category</label>
+        <input type="text" id="ingestCategory" value="general" />
         <textarea id="ingestText" placeholder="Paste text (min 10 chars)"></textarea>
         <button class="btn" id="ingestBtn" style="margin-top:0.5rem">Ingest</button>
+        <button class="btn secondary" id="ingestTextSimple" style="margin-top:0.5rem;margin-left:0.35rem">Quick ingest (documents API)</button>
       </div>
     </div>
     <div class="card">
-      <h2>Index health</h2>
-      <button class="btn secondary" id="healthBtn">Refresh</button>
+      <h2>Index health & versions</h2>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+        <button class="btn secondary" id="healthBtn">Index health</button>
+        <button class="btn secondary" id="versionsBtn">Document versions</button>
+        <button class="btn secondary" id="pipelineStatsBtn">Pipeline stats</button>
+      </div>
       <pre class="out" id="indexHealth" style="margin-top:0.75rem">—</pre>
     </div>
   `;
@@ -165,6 +184,7 @@ function opsPanel() {
   return `
     <div class="card">
       <h2>Observability</h2>
+      <p class="hint" style="font-size:0.85rem;opacity:0.85;margin:0 0 0.5rem"><code>/api/admin/*</code> — requires sidebar API key when <code>API_KEY</code> is set.</p>
       <button class="btn secondary" id="loadOps">Refresh</button>
       <div class="stats" id="opsStats" style="margin-top:0.75rem"></div>
       <pre class="out" id="opsTraces" style="margin-top:0.75rem">—</pre>
@@ -217,8 +237,16 @@ function bindResearch() {
       setPipelineStep(4);
       document.getElementById("outReport").textContent = data.report || "(no report)";
       document.getElementById("outMeta").textContent = JSON.stringify(
-        { status: data.status, metadata: data.metadata, approvalPipelineId: data.approvalPipelineId },
+        {
+          status: data.status,
+          metadata: data.metadata,
+          approvalPipelineId: data.approvalPipelineId,
+          error: data.error,
+        },
         null, 2);
+      if (data.status === "BLOCKED" || data.status === "MODERATED") {
+        toast(data.error || data.status, true);
+      }
       document.getElementById("outExtra").textContent = JSON.stringify(
         { researchBrief: data.researchBrief, review: data.review, error: data.error }, null, 2);
     } catch (e) {
@@ -256,10 +284,28 @@ function bindResearch() {
       es.close();
     });
     es.addEventListener("error", (e) => {
+      if (e.data) {
+        toast(String(e.data), true);
+        es.close();
+        return;
+      }
       if (es.readyState === EventSource.CLOSED) return;
       toast("Stream error", true);
       es.close();
     });
+  };
+
+  document.getElementById("runConversation").onclick = async () => {
+    const sessionId = document.getElementById("sessionId").value.trim();
+    const message = document.getElementById("followUp").value.trim();
+    if (!sessionId || !message) return toast("Session ID and message are required", true);
+    try {
+      const r = await api("/api/conversation", {
+        method: "POST",
+        body: JSON.stringify({ sessionId, message }),
+      });
+      document.getElementById("outConversation").textContent = r.response || JSON.stringify(r, null, 2);
+    } catch (e) { toast(e.message, true); }
   };
 }
 
@@ -282,15 +328,38 @@ function bindKnowledge() {
         body: JSON.stringify({
           text: document.getElementById("ingestText").value,
           source: document.getElementById("src").value || "ui-upload",
-          category: document.getElementById("category")?.value || "general",
+          category: document.getElementById("ingestCategory").value || "general",
         }),
       });
-      toast(`Ingested (${r.chunksCreated ?? r.versionId ?? "ok"})`);
+      toast(r.message ? `${r.status}: ${r.message}` : `Ingested ${r.chunks ?? 0} chunks`);
+    } catch (e) { toast(e.message, true); }
+  };
+  document.getElementById("ingestTextSimple").onclick = async () => {
+    try {
+      const r = await api("/api/documents/ingest-text", {
+        method: "POST",
+        body: JSON.stringify({
+          text: document.getElementById("ingestText").value,
+          source: document.getElementById("src").value || "ui-upload",
+          category: document.getElementById("ingestCategory").value || "general",
+        }),
+      });
+      toast(`Quick ingest: ${r.chunksCreated} chunks`);
     } catch (e) { toast(e.message, true); }
   };
   document.getElementById("healthBtn").onclick = async () => {
     try {
       document.getElementById("indexHealth").textContent = JSON.stringify(await api("/api/data/index-health"), null, 2);
+    } catch (e) { toast(e.message, true); }
+  };
+  document.getElementById("versionsBtn").onclick = async () => {
+    try {
+      document.getElementById("indexHealth").textContent = JSON.stringify(await api("/api/data/versions"), null, 2);
+    } catch (e) { toast(e.message, true); }
+  };
+  document.getElementById("pipelineStatsBtn").onclick = async () => {
+    try {
+      document.getElementById("indexHealth").textContent = JSON.stringify(await api("/api/data/pipeline-stats"), null, 2);
     } catch (e) { toast(e.message, true); }
   };
 }
@@ -330,7 +399,7 @@ async function renderApprovals() {
   const list = document.getElementById("approvalList");
   try {
     const data = await api("/api/approvals");
-    const entries = Object.values(data || {});
+    const entries = Object.values(data || {}).filter((a) => a.status === "PENDING");
     if (!entries.length) {
       list.innerHTML = "<p class=\"muted\">No pending approvals.</p>";
       return;
@@ -369,11 +438,12 @@ function bindApprovals() {
 
 function bindEval() {
   document.getElementById("evalRun").onclick = async () => {
+    const answer = document.getElementById("evalA").value.trim();
     try {
-      document.getElementById("evalOut").textContent = JSON.stringify(await api("/api/eval/run", {
-        method: "POST",
-        body: JSON.stringify({ question: document.getElementById("evalQ").value, answer: document.getElementById("evalA").value || null }),
-      }), null, 2);
+      const body = { question: document.getElementById("evalQ").value.trim() };
+      if (answer) body.answer = answer;
+      const r = await api("/api/eval/run", { method: "POST", body: JSON.stringify(body) });
+      document.getElementById("evalOut").textContent = JSON.stringify(r, null, 2);
     } catch (e) { toast(e.message, true); }
   };
   document.getElementById("regressionRun").onclick = async () => {

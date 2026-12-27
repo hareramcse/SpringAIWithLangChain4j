@@ -60,7 +60,9 @@ public class HumanApprovalGate {
 	}
 
 	public Map<String, PendingApproval> getAllPending() {
-		return Map.copyOf(pendingApprovals);
+		return pendingApprovals.entrySet().stream()
+				.filter(e -> e.getValue().status() == ApprovalStatus.PENDING)
+				.collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 	}
 
 	public enum ApprovalStatus {
