@@ -34,16 +34,19 @@ public class WorkflowApplicationService {
 	private final com.hs.research.workflow.service.ResumableWorkflowService resumableWorkflowService;
 
 	private final ConcurrentHashMap<Long, String> activeRunByWorkflow = new ConcurrentHashMap<>();
+	private final WorkflowRunContext workflowRunContext;
 
 	public WorkflowApplicationService(
 			WorkflowStateMachine stateMachine,
 			ResearchExecutionService researchExecutionService,
 			ResearchRunRegistry runRegistry,
+			WorkflowRunContext workflowRunContext,
 			@Qualifier("researchRunExecutor") Executor researchRunExecutor,
 			com.hs.research.workflow.service.ResumableWorkflowService resumableWorkflowService) {
 		this.stateMachine = stateMachine;
 		this.researchExecutionService = researchExecutionService;
 		this.runRegistry = runRegistry;
+		this.workflowRunContext = workflowRunContext;
 		this.researchRunExecutor = researchRunExecutor;
 		this.resumableWorkflowService = resumableWorkflowService;
 	}
@@ -53,12 +56,14 @@ public class WorkflowApplicationService {
 		long workflowId = created.getId();
 		String runId = runRegistry.create();
 		activeRunByWorkflow.put(workflowId, runId);
+		workflowRunContext.bind(runId, workflowId);
 
 		researchRunExecutor.execute(() -> {
 			try {
 				executePipeline(workflowId, question, skipCache, runId);
 			} finally {
 				activeRunByWorkflow.remove(workflowId);
+				workflowRunContext.unbind(runId);
 			}
 		});
 		return new WorkflowRunAccepted(workflowId, runId);
@@ -87,12 +92,14 @@ public class WorkflowApplicationService {
 		}
 		String runId = runRegistry.create();
 		activeRunByWorkflow.put(workflowId, runId);
+		workflowRunContext.bind(runId, workflowId);
 		String question = execution.getQuestion();
 		researchRunExecutor.execute(() -> {
 			try {
 				executePipeline(workflowId, question, true, runId);
 			} finally {
 				activeRunByWorkflow.remove(workflowId);
+				workflowRunContext.unbind(runId);
 			}
 		});
 		return new WorkflowRunAccepted(workflowId, runId);
@@ -100,29 +107,30 @@ public class WorkflowApplicationService {
 
 	private void executePipeline(long workflowId, String question, boolean skipCache, String runId) {
 		try {
-			stateMachine.transition(workflowId, WorkflowState.RESEARCHING, "system", null, null,
-					"Pipeline started (guardrails → agents)");
+			stateMachine.transition(workflowId, WorkflowState.RESEARCHING, "Workflow coordinator", null, null,
+					"Research pipeline started");
 
 			long start = System.currentTimeMillis();
 			ResearchResponse response = researchExecutionService.execute(
 					question, skipCache, null, null, runId);
 			long duration = System.currentTimeMillis() - start;
 
-			stateMachine.transition(workflowId, WorkflowState.WRITING, "langgraph4j", null, null,
-					"Writer phase recorded");
-			stateMachine.transition(workflowId, WorkflowState.REVIEWING, "langgraph4j", duration, null,
-					"Reviewer phase recorded");
-
+			stateMachine.transition(workflowId, WorkflowState.WRITING, "Researcher", null, null,
+					"Research brief complete");
+			stateMachine.transition(workflowId, WorkflowState.REVIEWING, "Writer", duration, null,
+					"Report draft complete");
 			WorkflowState terminal = mapTerminal(response.status());
-			stateMachine.transition(workflowId, terminal, "langgraph4j", duration, null,
-					"Finished: " + response.status());
+			String terminalAgent = terminal == WorkflowState.PENDING_APPROVAL ? "Human approval" : "Reviewer";
+			stateMachine.transition(workflowId, terminal, terminalAgent, duration, null,
+					"Pipeline finished: " + response.status());
 			stateMachine.savePipelineResult(workflowId, response.status(), writeCheckpoint(response));
 
 			runRegistry.complete(runId, response);
 		} catch (Exception e) {
 			log.error("Workflow {} failed: {}", workflowId, e.getMessage(), e);
 			try {
-				stateMachine.transition(workflowId, WorkflowState.FAILED, "system", null, null, e.getMessage());
+				stateMachine.transition(workflowId, WorkflowState.FAILED, "Workflow coordinator", null, null,
+						e.getMessage());
 			} catch (Exception ex) {
 				log.warn("Could not mark workflow {} FAILED: {}", workflowId, ex.getMessage());
 			}

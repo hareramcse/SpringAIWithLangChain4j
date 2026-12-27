@@ -30,19 +30,20 @@ public class ResumableWorkflowServiceImpl implements ResumableWorkflowService {
 
 		try {
 			long pipelineStart = System.currentTimeMillis();
-			stateMachine.transition(wfId, WorkflowState.RESEARCHING, "system", null, null,
-					"LangGraph4j pipeline started");
+			stateMachine.transition(wfId, WorkflowState.RESEARCHING, "Workflow coordinator", null, null,
+					"Research pipeline started");
 
 			OrchestratorResult result = orchestratorService.execute(question);
 			long duration = System.currentTimeMillis() - pipelineStart;
 
-			stateMachine.transition(wfId, WorkflowState.WRITING, "langgraph4j", null, null,
-					"Research phase complete");
-			stateMachine.transition(wfId, WorkflowState.REVIEWING, "langgraph4j", null, null,
-					"Report phase complete");
+			stateMachine.transition(wfId, WorkflowState.WRITING, "Researcher", null, null,
+					"Research brief complete");
+			stateMachine.transition(wfId, WorkflowState.REVIEWING, "Writer", null, null,
+					"Report draft complete");
 
 			WorkflowState terminal = mapTerminalState(result.status());
-			stateMachine.transition(wfId, terminal, "langgraph4j", duration, null,
+			String terminalAgent = terminal == WorkflowState.PENDING_APPROVAL ? "Human approval" : "Reviewer";
+			stateMachine.transition(wfId, terminal, terminalAgent, duration, null,
 					"Pipeline finished: " + result.status());
 
 			if (result.researchBrief() != null) {
@@ -58,7 +59,7 @@ public class ResumableWorkflowServiceImpl implements ResumableWorkflowService {
 		} catch (Exception e) {
 			log.error("Workflow {} failed: {}", wfId, e.getMessage());
 			try {
-				stateMachine.transition(wfId, WorkflowState.FAILED, "system", null, null, e.getMessage());
+				stateMachine.transition(wfId, WorkflowState.FAILED, "Workflow coordinator", null, null, e.getMessage());
 			} catch (Exception ex) {
 				log.error("Failed to transition workflow {} to FAILED state", wfId);
 			}

@@ -37,7 +37,7 @@ public class WorkflowStateMachine {
 				.workflowId(execution.getId())
 				.toState(WorkflowState.CREATED)
 				.timestamp(Instant.now())
-				.agentName("system")
+				.agentName("Workflow coordinator")
 				.notes("Workflow created for: " + truncate(question, 100))
 				.build());
 
@@ -104,6 +104,23 @@ public class WorkflowStateMachine {
 
 	public WorkflowExecution getExecution(Long workflowId) {
 		return executionRepo.findById(workflowId).orElse(null);
+	}
+
+	/** Audit row for an agent step while the workflow stays in the same state. */
+	@Transactional
+	public void recordAgentActivity(Long workflowId, String agentName, String notes) {
+		WorkflowExecution execution = executionRepo.findById(workflowId)
+				.orElseThrow(() -> new IllegalArgumentException("Workflow not found: " + workflowId));
+		WorkflowState state = execution.getCurrentState();
+		auditRepo.save(WorkflowAuditEntry.builder()
+				.workflowId(workflowId)
+				.fromState(state)
+				.toState(state)
+				.timestamp(Instant.now())
+				.agentName(agentName)
+				.notes(notes)
+				.build());
+		log.debug("Workflow {} agent activity: {} — {}", workflowId, agentName, notes);
 	}
 
 	@Transactional
