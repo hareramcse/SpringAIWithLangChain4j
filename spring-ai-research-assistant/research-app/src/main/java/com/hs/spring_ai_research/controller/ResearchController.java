@@ -30,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
  * Main research endpoint — the primary entry point for user queries.
  *
  * <p>Endpoint: {@code POST /api/research}</p>
- * <p>Flow: Guardrails → Cache → Model Routing → Multi-Agent Pipeline → Output Check → Cache Store</p>
+ * <p>Flow: Guardrails → Cache → Model Routing → LangGraph4j multi-agent pipeline → Output Check → Cache Store</p>
  *
  * <p>Also provides an SSE streaming endpoint ({@code GET /api/research/stream})
  * for real-time progress updates.</p>

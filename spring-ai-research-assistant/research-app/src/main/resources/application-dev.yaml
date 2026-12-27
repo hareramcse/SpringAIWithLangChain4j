@@ -1,3 +1,8 @@
+spring:
+  docker:
+    compose:
+      enabled: ${DOCKER_COMPOSE_ENABLED:true}
+
 langchain4j:
   open-ai:
     chat-model:
@@ -8,3 +13,4 @@ logging:
   level:
     com.hs.spring_ai_research: DEBUG
     dev.langchain4j: DEBUG
+    org.bsc.langgraph4j: INFO
