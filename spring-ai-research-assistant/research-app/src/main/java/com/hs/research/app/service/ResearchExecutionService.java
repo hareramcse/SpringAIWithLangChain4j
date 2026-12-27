@@ -9,4 +9,11 @@ public interface ResearchExecutionService {
 			boolean skipCache,
 			String uploadedFilename,
 			Integer chunksIngested);
+
+	ResearchResponse execute(
+			String question,
+			boolean skipCache,
+			String uploadedFilename,
+			Integer chunksIngested,
+			String runId);
 }

@@ -5,14 +5,21 @@ import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import com.hs.research.common.dto.ResearchResponse;
-import com.hs.research.safety.guardrails.GuardrailChain;
-import com.hs.research.safety.guardrails.GuardrailChain.InputGuardrailResult;
-import com.hs.research.infra.routing.ModelRouter;
 import com.hs.research.agents.service.OrchestratorService;
 import com.hs.research.agents.service.OrchestratorService.OrchestratorResult;
+import com.hs.research.app.service.ResearchAnswerEvaluator;
 import com.hs.research.app.service.ResearchExecutionService;
+import com.hs.research.common.dto.ResearchResponse;
+import com.hs.research.common.dto.ResearchResponse.EvalScores;
+import com.hs.research.common.observability.CostTracker;
+import com.hs.research.common.observability.CostTracker.RunUsage;
+import com.hs.research.common.observability.CostTracker.UsageSnapshot;
+import com.hs.research.common.progress.PipelineProgressCallback;
+import com.hs.research.infra.routing.ModelRouter;
 import com.hs.research.infra.service.SemanticCacheService;
+import com.hs.research.safety.guardrails.GuardrailChain;
+import com.hs.research.safety.guardrails.GuardrailChain.InputGuardrailResult;
+
 import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,36 +33,57 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 	private final SemanticCacheService cacheService;
 	private final ModelRouter modelRouter;
 	private final OrchestratorService orchestratorService;
+	private final CostTracker costTracker;
+	private final ResearchAnswerEvaluator answerEvaluator;
+	private final PipelineProgressCallback progress;
 
 	@Value("${app.cache.enabled}")
 	private boolean semanticCacheEnabled;
 
 	@Override
 	@Observed(name = "research.execute", contextualName = "research-pipeline")
+	public ResearchResponse execute(String question, boolean skipCache, String uploadedFilename, Integer chunksIngested) {
+		return execute(question, skipCache, uploadedFilename, chunksIngested, null);
+	}
+
+	@Override
 	public ResearchResponse execute(
 			String question,
 			boolean skipCache,
 			String uploadedFilename,
-			Integer chunksIngested) {
+			Integer chunksIngested,
+			String runId) {
 		log.info("Research execution for: '{}'", question);
+		UsageSnapshot usageBefore = costTracker.snapshot();
+		notify(runId, "GUARDRAILS");
 
 		InputGuardrailResult guardrailResult = guardrailChain.processInput(question);
 		if (guardrailResult.blocked()) {
 			log.warn("Request blocked by guardrails: {}", guardrailResult.blockReason().reason());
-			return new ResearchResponse("BLOCKED", null, null, null,
-					guardrailResult.blockReason().reason(), null, null);
+			return blocked(guardrailResult.blockReason().reason(), usageBefore);
 		}
 		String safeQuestion = guardrailResult.processedInput();
 
 		boolean useSemanticCache = semanticCacheEnabled;
 		if (useSemanticCache && !skipCache) {
+			notify(runId, "CACHE");
 			Optional<String> cached = cacheService.lookup(safeQuestion);
 			if (cached.isPresent()) {
 				log.info("Returning cached response");
-				return new ResearchResponse("CACHED", cached.get(), null, null, null,
-						buildMetadata("cache-hit", modelRouter.getRoutedModelName(safeQuestion), 0, 0,
-								uploadedFilename, chunksIngested),
-						null);
+				RunUsage usage = CostTracker.delta(usageBefore, costTracker.snapshot());
+				String model = modelRouter.getRoutedModelName(safeQuestion);
+				ResearchResponse.EvalScores eval = notifyEval(runId,
+						scoreIfPossible(safeQuestion, cached.get()));
+				return new ResearchResponse(
+						"CACHED",
+						cached.get(),
+						null,
+						null,
+						null,
+						buildMetadata("CACHE_HIT", "hit", model, 0, 0,
+								usage, uploadedFilename, chunksIngested),
+						null,
+						eval);
 			}
 		}
 
@@ -63,14 +91,21 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 		double complexity = modelRouter.scoreComplexity(safeQuestion);
 		log.info("Model routed: {} (complexity: {})", selectedModel, String.format("%.2f", complexity));
 
-		OrchestratorResult result = orchestratorService.execute(safeQuestion);
+		OrchestratorResult result = orchestratorService.execute(safeQuestion, runId);
 
 		if (result.report() != null) {
+			notify(runId, "OUTPUT_CHECK");
 			var outputCheck = guardrailChain.processOutput(result.report());
 			if (outputCheck.blocked()) {
 				log.warn("Output blocked by content moderation: {}", outputCheck.reason());
-				return new ResearchResponse("MODERATED", null, null, null,
-						"Response was flagged by content moderation.", null, null);
+				RunUsage usage = CostTracker.delta(usageBefore, costTracker.snapshot());
+				return new ResearchResponse(
+						"MODERATED", null, null, null,
+						"Response was flagged by content moderation.",
+						buildMetadata("FULL_PIPELINE", "miss", selectedModel,
+								result.metadata().totalAgentCalls(),
+								result.metadata().durationMs(), usage, null, null),
+						null, null);
 			}
 		}
 
@@ -78,25 +113,76 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 			cacheService.store(safeQuestion, result.report());
 		}
 
+		RunUsage usage = CostTracker.delta(usageBefore, costTracker.snapshot());
+		EvalScores eval = scoreIfPossible(safeQuestion, result.report());
+		eval = notifyEval(runId, eval);
+
 		return new ResearchResponse(
-				result.status(), result.report(), result.review(), result.researchBrief(), null,
-				buildMetadata(selectedModel, selectedModel,
-						result.metadata().totalAgentCalls(), result.metadata().durationMs(),
-						uploadedFilename, chunksIngested),
-				result.approvalPipelineId());
+				result.status(),
+				result.report(),
+				result.review(),
+				result.researchBrief(),
+				null,
+				buildMetadata("FULL_PIPELINE", "miss", selectedModel,
+						result.metadata().totalAgentCalls(),
+						result.metadata().durationMs(),
+						usage,
+						uploadedFilename,
+						chunksIngested),
+				result.approvalPipelineId(),
+				eval);
+	}
+
+	private EvalScores scoreIfPossible(String question, String report) {
+		if (report == null || report.isBlank()) {
+			return null;
+		}
+		try {
+			return answerEvaluator.score(question, report);
+		} catch (Exception e) {
+			log.warn("Post-run eval failed: {}", e.getMessage());
+			return null;
+		}
+	}
+
+	private EvalScores notifyEval(String runId, EvalScores eval) {
+		notify(runId, "EVAL");
+		return eval;
+	}
+
+	private ResearchResponse blocked(String reason, UsageSnapshot usageBefore) {
+		RunUsage usage = CostTracker.delta(usageBefore, costTracker.snapshot());
+		return new ResearchResponse(
+				"BLOCKED", null, null, null, reason,
+				buildMetadata("FULL_PIPELINE", "n/a", null, 0, 0, usage, null, null),
+				null, null);
+	}
+
+	private void notify(String runId, String phase) {
+		if (runId != null && !runId.isBlank()) {
+			progress.onPhase(runId, phase);
+		}
 	}
 
 	private static ResearchResponse.Metadata buildMetadata(
+			String responseSource,
 			String cacheStatus,
 			String modelUsed,
 			int agentCalls,
 			long durationMs,
+			RunUsage usage,
 			String uploadedFilename,
 			Integer chunksIngested) {
+		int calls = agentCalls;
+		String model = modelUsed != null ? modelUsed : "—";
 		if (uploadedFilename != null && chunksIngested != null) {
 			return ResearchResponse.Metadata.withUpload(
-					cacheStatus, modelUsed, agentCalls, durationMs, uploadedFilename, chunksIngested);
+					responseSource, cacheStatus, model, calls, durationMs,
+					usage.inputTokens(), usage.outputTokens(), usage.costUsd(),
+					uploadedFilename, chunksIngested);
 		}
-		return new ResearchResponse.Metadata(cacheStatus, modelUsed, agentCalls, durationMs);
+		return new ResearchResponse.Metadata(
+				responseSource, cacheStatus, model, calls, durationMs,
+				usage.inputTokens(), usage.outputTokens(), usage.costUsd());
 	}
 }

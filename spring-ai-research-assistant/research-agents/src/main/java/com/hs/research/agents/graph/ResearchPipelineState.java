@@ -26,6 +26,7 @@ public class ResearchPipelineState extends AgentState {
 	public static final String STATUS = "status";
 	public static final String APPROVAL_PIPELINE_ID = "approval_pipeline_id";
 	public static final String STARTED_AT_MS = "started_at_ms";
+	public static final String RUN_ID = "run_id";
 
 	public static final Map<String, Channel<?>> SCHEMA = Map.ofEntries(
 			Map.entry(QUESTION, Channels.bare()),
@@ -41,7 +42,8 @@ public class ResearchPipelineState extends AgentState {
 			Map.entry(TOTAL_AGENT_CALLS, Channels.bare()),
 			Map.entry(STATUS, Channels.bare()),
 			Map.entry(APPROVAL_PIPELINE_ID, Channels.bare()),
-			Map.entry(STARTED_AT_MS, Channels.bare()));
+			Map.entry(STARTED_AT_MS, Channels.bare()),
+			Map.entry(RUN_ID, Channels.bare()));
 
 	public ResearchPipelineState(Map<String, Object> initData) {
 		super(initData);
@@ -113,6 +115,10 @@ public class ResearchPipelineState extends AgentState {
 
 	public String approvalPipelineId() {
 		return value(APPROVAL_PIPELINE_ID).map(Object::toString).orElse(null);
+	}
+
+	public String runId() {
+		return value(RUN_ID).map(Object::toString).orElse("");
 	}
 
 	public long startedAtMs() {

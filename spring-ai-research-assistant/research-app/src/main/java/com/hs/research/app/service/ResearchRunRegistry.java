@@ -1,0 +1,85 @@
+package com.hs.research.app.service;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.springframework.stereotype.Service;
+
+import com.hs.research.common.dto.ResearchResponse;
+import com.hs.research.common.dto.ResearchRunStatus;
+import com.hs.research.common.progress.PipelineProgressCallback;
+
+@Service
+public class ResearchRunRegistry implements PipelineProgressCallback {
+
+	private static final Map<String, String> PHASE_LABELS = Map.ofEntries(
+			Map.entry("GUARDRAILS", "Checking guardrails"),
+			Map.entry("CACHE", "Checking semantic cache"),
+			Map.entry("RESEARCHER", "Researcher · retrieving knowledge"),
+			Map.entry("WRITER", "Writer · drafting report"),
+			Map.entry("REVIEWER", "Reviewer · scoring report"),
+			Map.entry("REVISER", "Writer · revising report"),
+			Map.entry("OUTPUT_CHECK", "Output moderation"),
+			Map.entry("EVAL", "Scoring answer quality"),
+			Map.entry("DONE", "Complete"),
+			Map.entry("STARTING", "Starting…"),
+			Map.entry("FAILED", "Failed"));
+
+	private final ConcurrentHashMap<String, RunRecord> runs = new ConcurrentHashMap<>();
+
+	public String create() {
+		String runId = UUID.randomUUID().toString().substring(0, 8);
+		runs.put(runId, new RunRecord(runId, "STARTING", label("STARTING"), false, null, null, Instant.now()));
+		return runId;
+	}
+
+	@Override
+	public void onPhase(String runId, String phase) {
+		if (runId == null || runId.isBlank()) {
+			return;
+		}
+		runs.computeIfPresent(runId, (id, rec) -> rec.withPhase(phase));
+	}
+
+	public void complete(String runId, ResearchResponse result) {
+		runs.computeIfPresent(runId, (id, rec) -> rec.finished("DONE", true, result, null));
+	}
+
+	public void fail(String runId, String error) {
+		runs.computeIfPresent(runId, (id, rec) -> rec.finished("FAILED", true, null, error));
+	}
+
+	public Optional<ResearchRunStatus> get(String runId) {
+		RunRecord rec = runs.get(runId);
+		if (rec == null) {
+			return Optional.empty();
+		}
+		return Optional.of(new ResearchRunStatus(
+				rec.runId(), rec.phase(), rec.phaseLabel(), rec.complete(), rec.result(), rec.error()));
+	}
+
+	private static String label(String phase) {
+		return PHASE_LABELS.getOrDefault(phase, phase);
+	}
+
+	private record RunRecord(
+			String runId,
+			String phase,
+			String phaseLabel,
+			boolean complete,
+			ResearchResponse result,
+			String error,
+			Instant startedAt) {
+
+		RunRecord withPhase(String newPhase) {
+			return new RunRecord(runId, newPhase, label(newPhase), false, result, error, startedAt);
+		}
+
+		RunRecord finished(String newPhase, boolean done, ResearchResponse res, String err) {
+			return new RunRecord(runId, newPhase, label(newPhase), done, res, err, startedAt);
+		}
+	}
+}

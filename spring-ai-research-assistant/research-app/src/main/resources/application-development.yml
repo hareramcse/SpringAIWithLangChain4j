@@ -22,6 +22,8 @@ app:
     enabled: true
   rag:
     bootstrap-sample-kb: true
+    min-vector-score: 0.30
+    min-rerank-score: 4
   pgvector:
     host: ${DB_HOST:localhost}
     port: ${DB_PORT:5433}

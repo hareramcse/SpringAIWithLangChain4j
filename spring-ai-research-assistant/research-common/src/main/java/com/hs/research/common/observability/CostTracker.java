@@ -71,6 +71,27 @@ public class CostTracker {
 				model, operation, inputTokens, outputTokens, String.format("%.6f", cost));
 	}
 
+	public UsageSnapshot snapshot() {
+		double cost = entries.stream().mapToDouble(CostEntry::cost).sum();
+		return new UsageSnapshot(
+				totalInputTokens.get(),
+				totalOutputTokens.get(),
+				entries.size(),
+				cost);
+	}
+
+	public static RunUsage delta(UsageSnapshot before, UsageSnapshot after) {
+		return new RunUsage(
+				after.inputTokens - before.inputTokens,
+				after.outputTokens - before.outputTokens,
+				after.callCount - before.callCount,
+				after.totalCostUsd - before.totalCostUsd);
+	}
+
+	public record UsageSnapshot(long inputTokens, long outputTokens, int callCount, double totalCostUsd) {}
+
+	public record RunUsage(long inputTokens, long outputTokens, int callCount, double costUsd) {}
+
 	public CostSummary getSummary() {
 		double totalCost = entries.stream().mapToDouble(CostEntry::cost).sum();
 		Map<String, Double> costByModel = new ConcurrentHashMap<>();

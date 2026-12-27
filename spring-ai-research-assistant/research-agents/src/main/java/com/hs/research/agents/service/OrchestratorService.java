@@ -4,6 +4,10 @@ public interface OrchestratorService {
 
 	OrchestratorResult execute(String question);
 
+	default OrchestratorResult execute(String question, String runId) {
+		return execute(question);
+	}
+
 	record OrchestratorResult(
 			String status,
 			String report,

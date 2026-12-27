@@ -75,9 +75,12 @@ public class ResearcherAgent {
 		log.info("Researcher Agent: completed research brief ({} chars)", researchBrief.length());
 
 		if (strictKnowledgeBaseOnly && KnowledgeBaseGrounding.isInsufficient(researchBrief)) {
-			log.warn("Researcher Agent: model reported insufficient KB evidence");
-			return insufficientResult(
-					"No relevant information found in the knowledge base for this question.");
+			log.warn("Researcher Agent: primary brief insufficient — retrying extractive summary from chunks");
+			researchBrief = extractiveBriefFromContext(context, question);
+			if (KnowledgeBaseGrounding.isInsufficient(researchBrief)) {
+				return insufficientResult(
+						"No relevant information found in the knowledge base for this question.");
+			}
 		}
 
 		List<String> sources = retrievedSegments.stream()
@@ -87,6 +90,21 @@ public class ResearcherAgent {
 				.collect(Collectors.toList());
 
 		return new ResearchResult(researchBrief, sources, determineConfidence(retrievedSegments), context);
+	}
+
+	private String extractiveBriefFromContext(String context, String question) {
+		String prompt = """
+				You must answer ONLY using the context below. Quote or paraphrase facts that relate to the question.
+				Include [Source: …] when present. If nothing in the context answers the question, reply with exactly:
+				INSUFFICIENT_KB_EVIDENCE
+
+				Context:
+				%s
+
+				Question: %s
+
+				Research brief:""".formatted(context, question);
+		return powerfulModel.chat(prompt);
 	}
 
 	private static ResearchResult insufficientResult(String message) {

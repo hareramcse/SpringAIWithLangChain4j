@@ -20,6 +20,9 @@ import com.hs.research.agents.agent.ReviewerAgent;
 import com.hs.research.agents.agent.ReviewerAgent.ReviewResult;
 import com.hs.research.agents.agent.WriterAgent;
 import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
+import com.hs.research.common.progress.PipelineProgressCallback;
+
+import org.springframework.beans.factory.annotation.Autowired;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -44,6 +47,7 @@ public class ResearchPipelineGraphFactory {
 	private final WriterAgent writerAgent;
 	private final ReviewerAgent reviewerAgent;
 	private final HumanApprovalGate approvalGate;
+	private final PipelineProgressCallback progress;
 
 	private volatile CompiledGraph<ResearchPipelineState> compiledGraph;
 
@@ -51,11 +55,13 @@ public class ResearchPipelineGraphFactory {
 			ResearcherAgent researcherAgent,
 			WriterAgent writerAgent,
 			ReviewerAgent reviewerAgent,
-			HumanApprovalGate approvalGate) {
+			HumanApprovalGate approvalGate,
+			@Autowired(required = false) PipelineProgressCallback progress) {
 		this.researcherAgent = researcherAgent;
 		this.writerAgent = writerAgent;
 		this.reviewerAgent = reviewerAgent;
 		this.approvalGate = approvalGate;
+		this.progress = progress != null ? progress : PipelineProgressCallback.NOOP;
 	}
 
 	public CompiledGraph<ResearchPipelineState> compiledGraph() throws GraphStateException {
@@ -98,7 +104,15 @@ public class ResearchPipelineGraphFactory {
 				.addEdge(NODE_HUMAN_APPROVAL, END);
 	}
 
+	private void emitPhase(ResearchPipelineState state, String phase) {
+		String runId = state.runId();
+		if (runId != null && !runId.isBlank()) {
+			progress.onPhase(runId, phase);
+		}
+	}
+
 	private Map<String, Object> researcherNode(ResearchPipelineState state) {
+		emitPhase(state, "RESEARCHER");
 		log.info("LangGraph node '{}': question='{}'", NODE_RESEARCHER, state.question());
 		ResearchResult research = researcherAgent.research(state.question());
 		Map<String, Object> updates = new HashMap<>();
@@ -111,6 +125,7 @@ public class ResearchPipelineGraphFactory {
 	}
 
 	private Map<String, Object> writerNode(ResearchPipelineState state) {
+		emitPhase(state, "WRITER");
 		log.info("LangGraph node '{}'", NODE_WRITER);
 		String report = writerAgent.writeReport(state.researchBrief(), state.kbContext());
 		return Map.of(
@@ -119,6 +134,7 @@ public class ResearchPipelineGraphFactory {
 	}
 
 	private Map<String, Object> reviewerNode(ResearchPipelineState state) {
+		emitPhase(state, "REVIEWER");
 		log.info("LangGraph node '{}' (revision cycles: {})", NODE_REVIEWER, state.revisionCycles());
 		ReviewResult review = reviewerAgent.review(
 				state.question(), state.researchBrief(), state.report());
@@ -130,6 +146,7 @@ public class ResearchPipelineGraphFactory {
 	}
 
 	private Map<String, Object> reviserNode(ResearchPipelineState state) {
+		emitPhase(state, "REVISER");
 		log.info("LangGraph node '{}'", NODE_REVISER);
 		String revised = writerAgent.reviseReport(state.report(), state.reviewJson(), state.kbContext());
 		return Map.of(
@@ -140,7 +157,12 @@ public class ResearchPipelineGraphFactory {
 
 	private Map<String, Object> finishNoDataNode(ResearchPipelineState state) {
 		log.info("LangGraph node '{}'", NODE_FINISH_NO_DATA);
-		return Map.of(ResearchPipelineState.STATUS, "NO_DATA");
+		String message = state.researchBrief() != null && !state.researchBrief().isBlank()
+				? state.researchBrief()
+				: "No answer could be produced from the knowledge base for this question.";
+		return Map.of(
+				ResearchPipelineState.STATUS, "NO_DATA",
+				ResearchPipelineState.REPORT, message);
 	}
 
 	private Map<String, Object> finalizeCompletedNode(ResearchPipelineState state) {
@@ -167,7 +189,6 @@ public class ResearchPipelineGraphFactory {
 
 	private String routeAfterResearch(ResearchPipelineState state) {
 		if ("NONE".equals(state.researcherConfidence())
-				|| state.sources().isEmpty()
 				|| KnowledgeBaseGrounding.isInsufficient(state.researchBrief())) {
 			return "no_data";
 		}

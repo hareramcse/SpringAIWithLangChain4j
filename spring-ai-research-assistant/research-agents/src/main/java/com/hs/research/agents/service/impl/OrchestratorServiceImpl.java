@@ -1,5 +1,6 @@
 package com.hs.research.agents.service.impl;
 
+import java.util.HashMap;
 import java.util.Map;
 
 import org.bsc.langgraph4j.CompiledGraph;
@@ -26,6 +27,11 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 
 	@Override
 	public OrchestratorResult execute(String question) {
+		return execute(question, null);
+	}
+
+	@Override
+	public OrchestratorResult execute(String question, String runId) {
 		String traceId = costTracker.startTrace("research-pipeline");
 		long startTime = System.currentTimeMillis();
 
@@ -33,11 +39,14 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 
 		try {
 			CompiledGraph<ResearchPipelineState> graph = graphFactory.compiledGraph();
-			Map<String, Object> inputs = Map.of(
-					ResearchPipelineState.QUESTION, question,
-					ResearchPipelineState.REVISION_CYCLES, 0,
-					ResearchPipelineState.TOTAL_AGENT_CALLS, 0,
-					ResearchPipelineState.STARTED_AT_MS, startTime);
+			Map<String, Object> inputs = new HashMap<>();
+			inputs.put(ResearchPipelineState.QUESTION, question);
+			inputs.put(ResearchPipelineState.REVISION_CYCLES, 0);
+			inputs.put(ResearchPipelineState.TOTAL_AGENT_CALLS, 0);
+			inputs.put(ResearchPipelineState.STARTED_AT_MS, startTime);
+			if (runId != null && !runId.isBlank()) {
+				inputs.put(ResearchPipelineState.RUN_ID, runId);
+			}
 
 			ResearchPipelineState finalState = graph
 					.invoke(GraphInput.args(inputs), RunnableConfig.empty())

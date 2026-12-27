@@ -44,8 +44,8 @@ app:
   rag:
     bootstrap-sample-kb: false
     strict-knowledge-base-only: true
-    min-vector-score: 0.45
-    min-rerank-score: 7
+    min-vector-score: 0.35
+    min-rerank-score: 5
   pgvector:
     host: ${DB_HOST}
     port: ${DB_PORT}

@@ -67,9 +67,14 @@ public class ReRankingServiceImpl implements ReRankingService {
 
 		try {
 			String response = fastModel.chat(prompt).trim();
-			return Integer.parseInt(response.replaceAll("[^0-9]", "").substring(0, 1));
+			String digits = response.replaceAll("[^0-9]", "");
+			if (digits.isEmpty()) {
+				throw new NumberFormatException("no digits in: " + response);
+			}
+			int score = Integer.parseInt(digits.length() > 2 ? digits.substring(0, 2) : digits);
+			return Math.min(10, Math.max(1, score));
 		} catch (Exception e) {
-			int fallback = strictKnowledgeBaseOnly ? 1 : 5;
+			int fallback = strictKnowledgeBaseOnly ? 5 : 6;
 			log.warn("Failed to parse re-ranking score, defaulting to {}: {}", fallback, e.getMessage());
 			return fallback;
 		}
