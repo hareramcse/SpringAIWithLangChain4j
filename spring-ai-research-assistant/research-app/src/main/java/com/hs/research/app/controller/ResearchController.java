@@ -18,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.hs.research.agents.service.DocumentIngestionService;
 import com.hs.research.app.service.ResearchExecutionService;
 import com.hs.research.app.service.ResearchRunRegistry;
+import com.hs.research.app.stream.ResearchRunStreamHub;
 import com.hs.research.common.dto.ResearchRequest;
 import com.hs.research.common.dto.ResearchResponse;
 import com.hs.research.common.dto.ResearchRunAccepted;
@@ -42,16 +43,19 @@ public class ResearchController {
 	private final ResearchExecutionService researchExecutionService;
 	private final DocumentIngestionService documentIngestionService;
 	private final ResearchRunRegistry runRegistry;
+	private final ResearchRunStreamHub runStreamHub;
 	private final Executor researchRunExecutor;
 
 	public ResearchController(
 			ResearchExecutionService researchExecutionService,
 			DocumentIngestionService documentIngestionService,
 			ResearchRunRegistry runRegistry,
+			ResearchRunStreamHub runStreamHub,
 			@Qualifier("researchRunExecutor") Executor researchRunExecutor) {
 		this.researchExecutionService = researchExecutionService;
 		this.documentIngestionService = documentIngestionService;
 		this.runRegistry = runRegistry;
+		this.runStreamHub = runStreamHub;
 		this.researchRunExecutor = researchRunExecutor;
 	}
 
@@ -91,6 +95,17 @@ public class ResearchController {
 		return runRegistry.get(runId)
 				.map(ResponseEntity::ok)
 				.orElseGet(() -> ResponseEntity.notFound().build());
+	}
+
+	@Operation(summary = "SSE stream of phase and LangGraph node events for an async run")
+	@GetMapping(value = "/runs/{runId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+	public org.springframework.web.servlet.mvc.method.annotation.SseEmitter streamResearchRun(
+			@PathVariable String runId) {
+		if (runRegistry.get(runId).isEmpty()) {
+			throw new org.springframework.web.server.ResponseStatusException(
+					org.springframework.http.HttpStatus.NOT_FOUND, "Unknown run: " + runId);
+		}
+		return runStreamHub.subscribe(runId);
 	}
 
 	@Operation(summary = "Ingest file then run pipeline")

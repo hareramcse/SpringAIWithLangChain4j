@@ -1,12 +1,14 @@
 package com.hs.research.app.controller;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.hs.research.agents.service.ConversationalResearchService;
+import com.hs.research.app.service.WorkflowGraphChatService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -35,6 +37,7 @@ import lombok.extern.slf4j.Slf4j;
 public class ConversationController {
 
 	private final ConversationalResearchService conversationService;
+	private final WorkflowGraphChatService workflowGraphChatService;
 
 	@PostMapping
 	public ResponseEntity<ConversationResponse> chat(
@@ -45,8 +48,28 @@ public class ConversationController {
 		return ResponseEntity.ok(new ConversationResponse(request.sessionId(), response));
 	}
 
+	/**
+	 * Chat grounded in the LangGraph checkpoint for a workflow ({@code workflow-{id}} thread),
+	 * including brief, report, reviewer JSON, and KB context when present.
+	 */
+	@PostMapping("/workflow/{workflowId}")
+	public ResponseEntity<ConversationResponse> chatOnWorkflowGraph(
+			@PathVariable long workflowId,
+			@Valid @RequestBody WorkflowConversationRequest request) {
+		String session = request.sessionId() != null && !request.sessionId().isBlank()
+				? request.sessionId()
+				: "workflow-" + workflowId;
+		String response = workflowGraphChatService.chat(workflowId, session, request.message());
+		return ResponseEntity.ok(new ConversationResponse(session, response));
+	}
+
 	public record ConversationRequest(
 			@NotBlank String sessionId,
+			@NotBlank String message
+	) {}
+
+	public record WorkflowConversationRequest(
+			String sessionId,
 			@NotBlank String message
 	) {}
 

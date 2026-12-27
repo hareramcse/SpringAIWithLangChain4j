@@ -184,6 +184,55 @@
       </div>
 
       <div class="card">
+        <h2>Graph streaming (SSE)</h2>
+        <p>
+          Async runs expose a <strong>Server-Sent Events</strong> stream alongside polling:
+          <code>GET /api/research/runs/{runId}/events</code> (<code>text/event-stream</code>).
+          The operator console opens <code>EventSource</code> when you start Research flow or Workflow runs.
+        </p>
+        <table class="modules">
+          <thead><tr><th>Event name</th><th>When</th><th>Payload (JSON)</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>phase</code></td>
+              <td>Guardrails, cache, agent phases, HITL, eval</td>
+              <td><code>type</code>, <code>runId</code>, <code>phase</code>, <code>phaseLabel</code>, <code>at</code></td>
+            </tr>
+            <tr>
+              <td><code>graph_node</code></td>
+              <td>Each LangGraph node completes (<code>researcher</code>, <code>writer</code>, …)</td>
+              <td><code>graphNode</code> = node id from the compiled graph</td>
+            </tr>
+            <tr>
+              <td><code>terminal</code></td>
+              <td>Run finished</td>
+              <td><code>terminalKind</code> = <code>complete</code> | <code>awaiting_approval</code> | <code>failed</code></td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          The orchestrator uses LangGraph4j <code>graph.stream()</code> instead of a blind
+          <code>invokeSync</code> so node events are emitted while the same checkpoint semantics apply.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>Chat on graph state (workflow)</h2>
+        <p>
+          <code>POST /api/conversation/workflow/{workflowId}</code> — body
+          <code>{ "message": "…", "sessionId": "optional" }</code>.
+          Loads the latest <strong>LangGraph checkpoint</strong> for thread <code>workflow-{id}</code>
+          (question, brief, report, reviewer JSON, KB context) and answers with session memory plus optional fresh
+          retrieval for the follow-up question.
+        </p>
+        <ul>
+          <li>Workflow step 3 UI: <strong>Chat about this workflow (graph state)</strong> fold.</li>
+          <li>Plain <code>POST /api/conversation</code> remains KB-only RAG chat (no graph snapshot).</li>
+          <li>Requires the workflow to have started; works while paused at HITL or after completion if checkpoint exists.</li>
+        </ul>
+      </div>
+
+      <div class="card">
         <h2>Checkpoints &amp; crash resume</h2>
         <p>
           When <code>app.langgraph.checkpoint.enabled: true</code>, graph state is persisted (Postgres saver). Each
@@ -238,7 +287,9 @@
         <h3>Research &amp; workflow</h3>
         <ul>
           <li><code>POST /api/research</code> — synchronous full pipeline (JSON: <code>question</code>, <code>skipCache</code>)</li>
-          <li><code>POST /api/research/runs</code> — async run; poll <code>GET /api/research/runs/{runId}</code></li>
+          <li><code>POST /api/research/runs</code> — async run; poll <code>GET /api/research/runs/{runId}</code>;
+            stream <code>GET /api/research/runs/{runId}/events</code> (SSE)</li>
+          <li><code>POST /api/conversation/workflow/{workflowId}</code> — follow-up chat on graph checkpoint state</li>
           <li><code>POST /api/research/with-document</code> — multipart ingest + run</li>
           <li><code>POST /api/workflow/runs</code> — start durable workflow (returns <code>workflowId</code>, <code>runId</code>)</li>
           <li><code>POST /api/workflow/{id}/resume-run</code> — resume interrupted workflow (checkpoint-aware)</li>

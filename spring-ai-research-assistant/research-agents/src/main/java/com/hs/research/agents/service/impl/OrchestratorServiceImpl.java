@@ -4,10 +4,12 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+import org.bsc.async.AsyncGenerator;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphInput;
 import org.bsc.langgraph4j.GraphResult;
 import org.bsc.langgraph4j.GraphStateException;
+import org.bsc.langgraph4j.NodeOutput;
 import org.bsc.langgraph4j.RunnableConfig;
 import org.bsc.langgraph4j.action.InterruptionMetadata;
 import org.bsc.langgraph4j.state.StateSnapshot;
@@ -23,6 +25,7 @@ import com.hs.research.agents.graph.ResearchPipelineState;
 import com.hs.research.agents.service.OrchestratorService;
 import com.hs.research.common.observability.CostTracker;
 import com.hs.research.common.progress.PipelineProgressCallback;
+import com.hs.research.common.progress.RunEventPublisher;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -34,16 +37,19 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 	private final ResearchPipelineGraphFactory graphFactory;
 	private final HumanApprovalGate approvalGate;
 	private final PipelineProgressCallback progress;
+	private final RunEventPublisher runEvents;
 
 	public OrchestratorServiceImpl(
 			CostTracker costTracker,
 			ResearchPipelineGraphFactory graphFactory,
 			HumanApprovalGate approvalGate,
-			@Autowired(required = false) PipelineProgressCallback progress) {
+			@Autowired(required = false) PipelineProgressCallback progress,
+			@Autowired(required = false) RunEventPublisher runEvents) {
 		this.costTracker = costTracker;
 		this.graphFactory = graphFactory;
 		this.approvalGate = approvalGate;
 		this.progress = progress != null ? progress : PipelineProgressCallback.NOOP;
+		this.runEvents = runEvents != null ? runEvents : RunEventPublisher.NOOP;
 	}
 
 	@Override
@@ -77,7 +83,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 				}
 			}
 
-			GraphResult graphResult = graph.invokeSync(input, config);
+			GraphResult graphResult = invokeWithGraphStream(graph, input, config, runId);
 			long duration = System.currentTimeMillis() - startTime;
 
 			if (graphResult.isInterruptionMetadata()) {
@@ -130,7 +136,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 				updates.put(ResearchPipelineState.HUMAN_FEEDBACK, feedback.trim());
 			}
 
-			GraphResult graphResult = graph.invokeSync(GraphInput.resume(updates), config);
+			GraphResult graphResult = invokeWithGraphStream(graph, GraphInput.resume(updates), config, null);
 			if (graphResult.isInterruptionMetadata()) {
 				InterruptionMetadata<ResearchPipelineState> interrupt = graphResult.asInterruptionMetadata();
 				long duration = System.currentTimeMillis() - startTime;
@@ -200,6 +206,34 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 			return GraphInput.resume(Map.of(ResearchPipelineState.RUN_ID, runId));
 		}
 		return GraphInput.resume();
+	}
+
+	private GraphResult invokeWithGraphStream(
+			CompiledGraph<ResearchPipelineState> graph,
+			GraphInput input,
+			RunnableConfig config,
+			String runId) throws GraphStateException {
+		AsyncGenerator<NodeOutput<ResearchPipelineState>> generator = graph.stream(input, config);
+		for (NodeOutput<ResearchPipelineState> output : generator) {
+			if (runId == null || runId.isBlank() || output == null) {
+				continue;
+			}
+			if (!output.isSTART() && !output.isEND()) {
+				String node = output.node();
+				if (node != null && !node.isBlank()) {
+					runEvents.publishGraphNode(runId, node);
+				}
+			}
+		}
+		Object resultValue = AsyncGenerator.resultValue(generator).orElse(null);
+		if (resultValue != null) {
+			return GraphResult.from(resultValue);
+		}
+		Optional<NodeOutput<ResearchPipelineState>> finalOutput = graph.invokeFinal(input, config);
+		if (finalOutput.isPresent()) {
+			return GraphResult.from(finalOutput.get());
+		}
+		throw new IllegalStateException("LangGraph stream ended without a result");
 	}
 
 	private static Map<String, Object> newRunInputs(String question, String runId, long startTime) {

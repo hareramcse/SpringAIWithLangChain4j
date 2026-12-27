@@ -1,0 +1,96 @@
+package com.hs.research.app.stream;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hs.research.common.dto.RunStreamEvent;
+import com.hs.research.common.progress.RunEventPublisher;
+
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
+@Component
+public class ResearchRunStreamHub implements RunEventPublisher {
+
+	private static final long SSE_TIMEOUT_MS = 30 * 60 * 1000L;
+
+	private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
+
+	private final Map<String, CopyOnWriteArrayList<SseEmitter>> subscribers = new ConcurrentHashMap<>();
+
+	public SseEmitter subscribe(String runId) {
+		SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+		subscribers.computeIfAbsent(runId, id -> new CopyOnWriteArrayList<>()).add(emitter);
+		emitter.onCompletion(() -> remove(runId, emitter));
+		emitter.onTimeout(() -> remove(runId, emitter));
+		emitter.onError(e -> remove(runId, emitter));
+		try {
+			emitter.send(SseEmitter.event().name("connected").data("{\"runId\":\"" + runId + "\"}"));
+		} catch (IOException e) {
+			remove(runId, emitter);
+		}
+		return emitter;
+	}
+
+	@Override
+	public void publishPhase(String runId, String phase, String phaseLabel) {
+		broadcast(runId, RunStreamEvent.phase(runId, phase, phaseLabel));
+	}
+
+	@Override
+	public void publishGraphNode(String runId, String graphNode) {
+		broadcast(runId, RunStreamEvent.graphNode(runId, graphNode));
+	}
+
+	@Override
+	public void publishTerminal(String runId, String kind, String message) {
+		broadcast(runId, RunStreamEvent.terminal(runId, kind, null, message));
+	}
+
+	private void broadcast(String runId, RunStreamEvent event) {
+		if (runId == null || runId.isBlank()) {
+			return;
+		}
+		List<SseEmitter> list = subscribers.get(runId);
+		if (list == null || list.isEmpty()) {
+			return;
+		}
+		String json;
+		try {
+			json = JSON.writeValueAsString(event);
+		} catch (JsonProcessingException e) {
+			log.warn("Could not serialize run event: {}", e.getMessage());
+			return;
+		}
+		for (SseEmitter emitter : list) {
+			try {
+				emitter.send(SseEmitter.event().name(event.type()).data(json));
+			} catch (IOException ex) {
+				remove(runId, emitter);
+			}
+		}
+	}
+
+	private void remove(String runId, SseEmitter emitter) {
+		CopyOnWriteArrayList<SseEmitter> list = subscribers.get(runId);
+		if (list != null) {
+			list.remove(emitter);
+			if (list.isEmpty()) {
+				subscribers.remove(runId);
+			}
+		}
+		try {
+			emitter.complete();
+		} catch (Exception ignored) {
+			// already closed
+		}
+	}
+}

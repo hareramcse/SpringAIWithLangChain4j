@@ -49,6 +49,9 @@ mvn -pl research-app spring-boot:run
 
 With **`app.rag.strict-knowledge-base-only: true`** (default), answers use only retrieved chunks; empty retrieval → `NO_DATA`.
 
+- **SSE streaming:** `GET /api/research/runs/{runId}/events` (phase + LangGraph node events)  
+- **Workflow graph chat:** `POST /api/conversation/workflow/{workflowId}` with `{ "message": "…" }`  
+
 Full narrative (console, loops, config): **[docs.html](research-app/src/main/resources/static/docs.html)** after starting the app.
 
 ## REST API (active)

@@ -20,6 +20,16 @@ const agentPhases = [
 
 let wizard = { step: 1, uploadOk: false, uploadInfo: null, pollTimer: null, activeRunId: null };
 let wfWizard = { step: 1, workflowId: null, pollTimer: null, activeRunId: null };
+let runEventSource = null;
+
+const GRAPH_NODE_PHASE = {
+  researcher: "RESEARCHER",
+  corrective_rag: "RAG_CORRECT",
+  writer: "WRITER",
+  reviewer: "REVIEWER",
+  reviser: "REVISER",
+  human_approval: "HUMAN_APPROVAL",
+};
 let lastResult = null;
 let currentPanel = "flow";
 /** Set when status is AWAITING_APPROVAL (buttons read this; DOM id is secondary). */
@@ -322,11 +332,47 @@ function showContentTab(tab) {
   });
 }
 
+function closeRunEvents() {
+  if (runEventSource) {
+    runEventSource.close();
+    runEventSource = null;
+  }
+}
+
+function openRunEvents(runId) {
+  if (!runId || typeof EventSource === "undefined") return;
+  closeRunEvents();
+  runEventSource = new EventSource(`/api/research/runs/${runId}/events`);
+  const handleAgent = (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      if (data.phase) {
+        highlightAgentPhase(data.phase);
+        const liveEl = document.getElementById("agentLiveLabel");
+        if (liveEl) liveEl.textContent = data.phaseLabel || data.phase;
+      }
+      if (data.graphNode) {
+        const phase = GRAPH_NODE_PHASE[data.graphNode] || data.graphNode.toUpperCase();
+        highlightAgentPhase(phase);
+        const liveEl = document.getElementById("agentLiveLabel");
+        if (liveEl) liveEl.textContent = `Graph: ${data.graphNode}`;
+      }
+    } catch {
+      /* ignore malformed event */
+    }
+  };
+  runEventSource.addEventListener("phase", handleAgent);
+  runEventSource.addEventListener("graph_node", handleAgent);
+  runEventSource.addEventListener("terminal", () => closeRunEvents());
+  runEventSource.onerror = () => closeRunEvents();
+}
+
 function stopPolling() {
   if (wizard.pollTimer) {
     clearInterval(wizard.pollTimer);
     wizard.pollTimer = null;
   }
+  closeRunEvents();
 }
 
 function stopWfPolling() {
@@ -334,6 +380,7 @@ function stopWfPolling() {
     clearInterval(wfWizard.pollTimer);
     wfWizard.pollTimer = null;
   }
+  closeRunEvents();
 }
 
 async function pollRun(runId, opts = {}) {
@@ -571,6 +618,7 @@ function bindFlow() {
         body: JSON.stringify({ question, skipCache: document.getElementById("skipCache").checked }),
       });
       wizard.activeRunId = runId;
+      openRunEvents(runId);
       await pollRun(runId, { stopPolling, onComplete: onResearchDone, onlyIfActive: true });
       wizard.pollTimer = setInterval(() => pollRun(runId, {
         stopPolling,
@@ -660,6 +708,14 @@ function mountWorkflow() {
       <pre class="out" id="resultReview" data-result-pane="review" hidden></pre>
       <pre class="out" id="resultMeta" data-result-pane="info" hidden></pre>
       <pre class="out" id="wfAuditOut" data-result-pane="audit" hidden>—</pre>
+      <details class="fold" style="margin-top:1rem">
+        <summary>Chat about this workflow (graph state)</summary>
+        <p class="hint">Uses LangGraph checkpoint: brief, report, reviewer notes, and KB context for workflow
+          <strong id="wfChatIdLabel">—</strong>.</p>
+        <textarea id="wfGraphChatInput" rows="2" placeholder="e.g. Summarize the main gap the reviewer found"></textarea>
+        <button type="button" class="btn secondary" id="wfGraphChatBtn" style="margin-top:0.5rem">Send</button>
+        <pre class="out" id="wfGraphChatOut" style="margin-top:0.5rem;max-height:160px">—</pre>
+      </details>
       <button class="btn secondary" id="wfNewRun" style="margin-top:1rem">New workflow run</button>
     </div>
   `;
@@ -669,6 +725,28 @@ function mountWorkflow() {
 }
 
 function bindWorkflow() {
+  document.getElementById("wfGraphChatBtn").onclick = async () => {
+    const msg = document.getElementById("wfGraphChatInput")?.value?.trim();
+    if (!msg) return toast("Enter a message", true);
+    if (!wfWizard.workflowId) return toast("No workflow ID yet", true);
+    const out = document.getElementById("wfGraphChatOut");
+    const btn = document.getElementById("wfGraphChatBtn");
+    btn.disabled = true;
+    if (out) out.textContent = "Thinking…";
+    try {
+      const res = await api(`/api/conversation/workflow/${wfWizard.workflowId}`, {
+        method: "POST",
+        body: JSON.stringify({ message: msg }),
+      });
+      if (out) out.textContent = res.response || "—";
+    } catch (e) {
+      if (out) out.textContent = e.message;
+      toast(e.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
   document.getElementById("wfToStep2").onclick = () => setWfWizardStep(2);
   document.getElementById("wfBack1").onclick = () => setWfWizardStep(1);
   document.getElementById("wfNewRun").onclick = () => {
@@ -705,6 +783,8 @@ function bindWorkflow() {
         return;
       }
       document.getElementById("wfIdLabel").textContent = workflowId;
+      const chatLbl = document.getElementById("wfChatIdLabel");
+      if (chatLbl) chatLbl.textContent = workflowId;
       const extra = [
         `Durable workflow ID: ${workflowId} (Postgres audit available)`,
         "DB state: see Audit tab",
@@ -752,8 +832,9 @@ function bindWorkflow() {
           skipCache: document.getElementById("wfSkipCache").checked,
         }),
       });
-      wfWizard.activeRunId = runId;
-      await beginPoll(workflowId, runId);
+    wfWizard.activeRunId = runId;
+    openRunEvents(runId);
+    await beginPoll(workflowId, runId);
     } catch (e) {
       document.getElementById("wfStartBtn").disabled = false;
       document.getElementById("wfResumeBtn").disabled = false;
@@ -807,6 +888,7 @@ function bindWorkflow() {
       const { workflowId, runId } = await api(`/api/workflow/${id}/resume-run`, { method: "POST" });
       wfWizard.activeRunId = runId;
       document.getElementById("wfQuestion").value = (await api(`/api/workflow/${workflowId}`)).workflow?.question || "";
+      openRunEvents(runId);
       await beginPoll(workflowId, runId);
     } catch (e) {
       document.getElementById("wfStartBtn").disabled = false;

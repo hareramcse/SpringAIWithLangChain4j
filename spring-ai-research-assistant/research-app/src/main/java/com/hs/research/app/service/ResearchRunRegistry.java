@@ -11,9 +11,16 @@ import org.springframework.stereotype.Service;
 import com.hs.research.common.dto.ResearchResponse;
 import com.hs.research.common.dto.ResearchRunStatus;
 import com.hs.research.common.progress.PipelineProgressCallback;
+import com.hs.research.common.progress.RunEventPublisher;
 
 @Service
 public class ResearchRunRegistry implements PipelineProgressCallback {
+
+	private final RunEventPublisher runEvents;
+
+	public ResearchRunRegistry(RunEventPublisher runEvents) {
+		this.runEvents = runEvents != null ? runEvents : RunEventPublisher.NOOP;
+	}
 
 	private static final Map<String, String> PHASE_LABELS = Map.ofEntries(
 			Map.entry("GUARDRAILS", "Checking guardrails"),
@@ -48,15 +55,18 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 
 	public void complete(String runId, ResearchResponse result) {
 		runs.computeIfPresent(runId, (id, rec) -> rec.finished("DONE", true, result, null));
+		runEvents.publishTerminal(runId, "complete", result != null ? result.status() : "COMPLETED");
 	}
 
 	/** Run finished but blocked on {@code GET /api/approvals} + decide. */
 	public void completeAwaitingApproval(String runId, ResearchResponse result) {
 		runs.computeIfPresent(runId, (id, rec) -> rec.finished("HUMAN_APPROVAL", true, result, null));
+		runEvents.publishTerminal(runId, "awaiting_approval", "AWAITING_APPROVAL");
 	}
 
 	public void fail(String runId, String error) {
 		runs.computeIfPresent(runId, (id, rec) -> rec.finished("FAILED", true, null, error));
+		runEvents.publishTerminal(runId, "failed", error);
 	}
 
 	public Optional<ResearchRunStatus> get(String runId) {
@@ -68,8 +78,12 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 				rec.runId(), rec.phase(), rec.phaseLabel(), rec.complete(), rec.result(), rec.error()));
 	}
 
-	private static String label(String phase) {
+	public static String phaseLabel(String phase) {
 		return PHASE_LABELS.getOrDefault(phase, phase);
+	}
+
+	private static String label(String phase) {
+		return phaseLabel(phase);
 	}
 
 	private record RunRecord(
