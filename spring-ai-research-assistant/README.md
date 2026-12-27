@@ -153,7 +153,7 @@ No Langfuse SDK in-app — spans export over **OTLP**; each `ChatModel` call bec
 |-------|--------|
 | LLM traces / tokens | `ObservationChatModelListener`, `AiConfig` |
 | Pipeline parent span (optional) | `@Observed` on `ResearchExecutionService.execute()` |
-| Export | `management.opentelemetry.tracing.export.otlp` in `application.yaml` |
+| Export | Traces: `management.opentelemetry.tracing.export.otlp` in `application.yaml`. Metrics OTLP is **off** by default (`OTEL_METRICS_EXPORT_ENABLED=false`) so local dev does not spam `localhost:4318`. |
 
 ```bash
 export LANGFUSE_ENABLED=true

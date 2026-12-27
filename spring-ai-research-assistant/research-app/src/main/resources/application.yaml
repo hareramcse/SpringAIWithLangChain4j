@@ -47,6 +47,9 @@ langchain4j:
       dimensions: 512
 
 app:
+  rag:
+    # Load sample-ai-research.txt when the embeddings table is empty; rebuild BM25 from pgvector on every startup.
+    bootstrap-sample-kb: ${BOOTSTRAP_SAMPLE_KB:true}
   pgvector:
     host: ${DB_HOST:localhost}
     port: ${DB_PORT:5433}
@@ -90,6 +93,16 @@ springdoc:
   show-actuator: false
 
 management:
+  # spring-boot-starter-opentelemetry enables OTLP metrics export to localhost:4318 by default;
+  # turn off unless you run a collector (set OTEL_METRICS_EXPORT_ENABLED=true and optional url).
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTEL_METRICS_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${LANGFUSE_ENABLED:false}
   tracing:
     sampling:
       probability: 1.0

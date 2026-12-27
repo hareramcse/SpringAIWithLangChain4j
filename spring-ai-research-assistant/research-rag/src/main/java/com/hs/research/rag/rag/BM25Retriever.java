@@ -49,6 +49,17 @@ public class BM25Retriever {
 	// ── Indexing ─────────────────────────────────────────────────────────────────
 
 	/** Adds segments to the BM25 inverted index. Called during document ingestion. */
+	/** Rebuilds the in-memory index from stored segments (e.g. after restart from pgvector). */
+	public synchronized void rebuildIndex(List<TextSegment> segments) {
+		index.clear();
+		documentFrequency.clear();
+		averageDocLength = 0;
+		if (segments != null && !segments.isEmpty()) {
+			addToIndex(segments);
+		}
+		log.info("BM25 index rebuilt: {} documents", index.size());
+	}
+
 	public synchronized void addToIndex(List<TextSegment> segments) {
 		for (TextSegment segment : segments) {
 			List<String> tokens = tokenize(segment.text());

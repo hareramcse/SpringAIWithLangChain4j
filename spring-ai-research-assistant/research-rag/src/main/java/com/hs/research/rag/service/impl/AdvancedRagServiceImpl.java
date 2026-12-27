@@ -72,6 +72,10 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 		log.info("Step 4 - Re-Ranking: {} segments", reRanked.size());
 
 		List<TextSegment> compressed = contextualCompressor.compress(query, reRanked);
+		if (compressed.isEmpty() && !reRanked.isEmpty()) {
+			log.warn("Contextual compression removed all segments; using re-ranked chunks as fallback");
+			compressed = reRanked;
+		}
 		log.info("Step 5 - Contextual Compression: {} segments", compressed.size());
 
 		log.info("=== Advanced RAG Pipeline END: {} -> {} -> {} segments ===",

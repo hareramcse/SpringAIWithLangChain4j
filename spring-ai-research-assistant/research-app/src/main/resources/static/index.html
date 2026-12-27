@@ -12,24 +12,27 @@
       <span class="brand-mark">RA</span>
       <div>
         <strong>Research Assistant</strong>
-        <small>LangGraph4j · RAG · Eval</small>
+        <small>Guided multi-agent flow</small>
       </div>
     </div>
     <nav class="nav" id="nav"></nav>
     <footer class="sidebar-foot">
-      <label class="field-label" for="apiKey">API key (admin/DX)</label>
-      <input id="apiKey" type="password" placeholder="X-API-Key if configured" autocomplete="off" />
-      <a href="/docs.html" class="link-muted">Documentation</a>
-      <a href="/swagger-ui.html" class="link-muted">OpenAPI</a>
+      <details class="fold fold-compact">
+        <summary>Settings</summary>
+        <label class="field-label" for="apiKey">Admin API key</label>
+        <input id="apiKey" type="password" placeholder="Only if API_KEY is set" autocomplete="off" />
+      </details>
+      <a href="/docs.html" class="link-muted">Architecture docs</a>
+      <a href="/swagger-ui.html" class="link-muted">API reference</a>
     </footer>
   </aside>
   <main class="main">
     <header class="topbar">
-      <h1 id="pageTitle">Research</h1>
+      <h1 id="pageTitle">Research flow</h1>
       <span id="healthBadge" class="badge">checking…</span>
     </header>
     <div id="panels" class="panels"></div>
   </main>
-  <script src="/js/console.js" type="module"></script>
+  <script src="/js/console.js"></script>
 </body>
 </html>

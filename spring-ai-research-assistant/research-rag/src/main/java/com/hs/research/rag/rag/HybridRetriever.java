@@ -72,7 +72,7 @@ public class HybridRetriever {
 		EmbeddingSearchRequest searchRequest = EmbeddingSearchRequest.builder()
 				.queryEmbedding(queryEmbedding)
 				.maxResults(maxResults)
-				.minScore(0.5)
+				.minScore(0.25)
 				.build();
 		List<EmbeddingMatch<TextSegment>> matches = embeddingStore.search(searchRequest).matches();
 		return matches.stream().map(EmbeddingMatch::embedded).toList();
