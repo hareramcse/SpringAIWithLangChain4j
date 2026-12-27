@@ -121,13 +121,14 @@ public class RegressionTestRunner {
 		try {
 			List<TextSegment> retrieved = ragService.retrieveWithoutCompression(entry.query());
 			String context = ragService.formatAsContext(retrieved);
+			List<String> contextChunks = retrieved.stream().map(TextSegment::text).toList();
 
 			String generatedAnswer = fastModel.chat(
 					"Based on this context, answer the question concisely.\n\nContext: "
 							+ truncate(context, 1500) + "\n\nQuestion: " + entry.query());
 
 			EvaluationService.EvalResult evalResult = evaluationService.evaluate(
-					entry.query(), context, generatedAnswer);
+					entry.query(), contextChunks, generatedAnswer);
 
 			EvaluationService.GoldMetricsResult metricsResult = evaluationService.computeGoldMetrics(
 					entry.query(), generatedAnswer, entry.expectedAnswer(), retrieved);

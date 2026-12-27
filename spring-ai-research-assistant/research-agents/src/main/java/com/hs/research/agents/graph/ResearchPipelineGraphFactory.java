@@ -19,6 +19,7 @@ import com.hs.research.agents.agent.ResearcherAgent.ResearchResult;
 import com.hs.research.agents.agent.ReviewerAgent;
 import com.hs.research.agents.agent.ReviewerAgent.ReviewResult;
 import com.hs.research.agents.agent.WriterAgent;
+import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -104,13 +105,14 @@ public class ResearchPipelineGraphFactory {
 		updates.put(ResearchPipelineState.RESEARCH_BRIEF, research.brief());
 		updates.put(ResearchPipelineState.RESEARCHER_CONFIDENCE, research.confidence());
 		updates.put(ResearchPipelineState.SOURCES, research.sources());
+		updates.put(ResearchPipelineState.KB_CONTEXT, research.knowledgeBaseContext());
 		updates.put(ResearchPipelineState.TOTAL_AGENT_CALLS, state.totalAgentCalls() + 1);
 		return updates;
 	}
 
 	private Map<String, Object> writerNode(ResearchPipelineState state) {
 		log.info("LangGraph node '{}'", NODE_WRITER);
-		String report = writerAgent.writeReport(state.researchBrief());
+		String report = writerAgent.writeReport(state.researchBrief(), state.kbContext());
 		return Map.of(
 				ResearchPipelineState.REPORT, report,
 				ResearchPipelineState.TOTAL_AGENT_CALLS, state.totalAgentCalls() + 1);
@@ -129,7 +131,7 @@ public class ResearchPipelineGraphFactory {
 
 	private Map<String, Object> reviserNode(ResearchPipelineState state) {
 		log.info("LangGraph node '{}'", NODE_REVISER);
-		String revised = writerAgent.reviseReport(state.report(), state.reviewJson());
+		String revised = writerAgent.reviseReport(state.report(), state.reviewJson(), state.kbContext());
 		return Map.of(
 				ResearchPipelineState.REPORT, revised,
 				ResearchPipelineState.REVISION_CYCLES, state.revisionCycles() + 1,
@@ -164,7 +166,9 @@ public class ResearchPipelineGraphFactory {
 	}
 
 	private String routeAfterResearch(ResearchPipelineState state) {
-		if (state.sources().isEmpty() && "NONE".equals(state.researcherConfidence())) {
+		if ("NONE".equals(state.researcherConfidence())
+				|| state.sources().isEmpty()
+				|| KnowledgeBaseGrounding.isInsufficient(state.researchBrief())) {
 			return "no_data";
 		}
 		return "continue";

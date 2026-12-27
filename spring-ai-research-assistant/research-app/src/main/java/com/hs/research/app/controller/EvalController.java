@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,22 +23,39 @@ import com.hs.research.eval.evaluation.RegressionTestRunner;
 import com.hs.research.rag.service.AdvancedRagService;
 
 import dev.langchain4j.data.segment.TextSegment;
+import dev.langchain4j.model.chat.ChatModel;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /** RAG quality metrics, gold-dataset regression (RAG + fast model), and prompt/model A/B tests. */
 @Slf4j
 @RestController
 @RequestMapping("/api/eval")
-@RequiredArgsConstructor
 public class EvalController {
+
+	private static final int MAX_PROMPT_CONTEXT_CHARS = 3_000;
 
 	private final AdvancedRagService ragService;
 	private final EvaluationService evaluationService;
 	private final RegressionTestRunner regressionTestRunner;
 	private final ABTestService abTestService;
 	private final GoldDatasetLoader goldDatasetLoader;
+	private final ChatModel fastModel;
+
+	public EvalController(
+			AdvancedRagService ragService,
+			EvaluationService evaluationService,
+			RegressionTestRunner regressionTestRunner,
+			ABTestService abTestService,
+			GoldDatasetLoader goldDatasetLoader,
+			@Qualifier("fastModel") ChatModel fastModel) {
+		this.ragService = ragService;
+		this.evaluationService = evaluationService;
+		this.regressionTestRunner = regressionTestRunner;
+		this.abTestService = abTestService;
+		this.goldDatasetLoader = goldDatasetLoader;
+		this.fastModel = fastModel;
+	}
 
 	// ── Single evaluation ───────────────────────────────────────────────────────
 
@@ -48,13 +66,22 @@ public class EvalController {
 
 		List<TextSegment> retrieved = ragService.retrieveWithoutCompression(request.question());
 		String context = ragService.formatAsContext(retrieved);
+		List<String> contextChunks = retrieved.stream().map(TextSegment::text).toList();
 
-		String answer = request.answer();
-		if (answer == null || answer.isBlank()) {
-			answer = "No answer provided — evaluation will score against retrieved context only.";
+		String answer = request.answer() != null ? request.answer().strip() : "";
+		if (answer.isBlank() && !contextChunks.isEmpty()) {
+			String prompt = """
+					Answer the question using ONLY the context below. Be concise.
+
+					Context:
+					%s
+
+					Question: %s
+					""".formatted(truncate(context, MAX_PROMPT_CONTEXT_CHARS), request.question());
+			answer = fastModel.chat(prompt);
 		}
 
-		EvalResult evalResult = evaluationService.evaluate(request.question(), context, answer);
+		EvalResult evalResult = evaluationService.evaluate(request.question(), contextChunks, answer);
 
 		EvalResponse response = new EvalResponse(
 				request.question(), answer, context, retrieved.size(),
@@ -117,4 +144,11 @@ public class EvalController {
 	}
 
 	record PromptABRequest(String promptA, String promptB, String tag) {}
+
+	private static String truncate(String text, int maxLen) {
+		if (text == null) {
+			return "";
+		}
+		return text.length() <= maxLen ? text : text.substring(0, maxLen) + "...";
+	}
 }

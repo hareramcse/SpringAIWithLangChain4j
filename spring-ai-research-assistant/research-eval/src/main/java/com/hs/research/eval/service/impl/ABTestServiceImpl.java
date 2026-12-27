@@ -60,8 +60,9 @@ public class ABTestServiceImpl implements ABTestService {
 			String answerA = fastModel.chat(fullPromptA);
 			String answerB = fastModel.chat(fullPromptB);
 
-			EvaluationService.EvalResult evalA = evaluationService.evaluate(entry.query(), context, answerA);
-			EvaluationService.EvalResult evalB = evaluationService.evaluate(entry.query(), context, answerB);
+			List<String> contextChunks = retrieved.stream().map(TextSegment::text).toList();
+			EvaluationService.EvalResult evalA = evaluationService.evaluate(entry.query(), contextChunks, answerA);
+			EvaluationService.EvalResult evalB = evaluationService.evaluate(entry.query(), contextChunks, answerB);
 
 			totalScoreA += evalA.overallScore();
 			totalScoreB += evalB.overallScore();
@@ -98,8 +99,9 @@ public class ABTestServiceImpl implements ABTestService {
 			String answerA = powerfulModel.chat(prompt);
 			String answerB = fastModel.chat(prompt);
 
-			EvaluationService.EvalResult evalA = evaluationService.evaluate(entry.query(), context, answerA);
-			EvaluationService.EvalResult evalB = evaluationService.evaluate(entry.query(), context, answerB);
+			List<String> contextChunks = retrieved.stream().map(TextSegment::text).toList();
+			EvaluationService.EvalResult evalA = evaluationService.evaluate(entry.query(), contextChunks, answerA);
+			EvaluationService.EvalResult evalB = evaluationService.evaluate(entry.query(), contextChunks, answerB);
 
 			totalScoreA += evalA.overallScore();
 			totalScoreB += evalB.overallScore();

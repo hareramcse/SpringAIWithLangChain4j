@@ -71,6 +71,7 @@ function setStatusPill(status) {
   el.className = "status-pill";
   if (status === "COMPLETED" || status === "CACHED") el.classList.add("ok");
   else if (status === "AWAITING_APPROVAL" || status === "PARTIAL") el.classList.add("warn");
+  else if (status === "NO_DATA") el.classList.add("warn");
   else if (status === "BLOCKED" || status === "MODERATED" || status === "FAILED") el.classList.add("err");
 }
 
@@ -103,6 +104,10 @@ function applyResearchResult(data) {
   showResultTab("report");
   if (data.status === "AWAITING_APPROVAL") {
     toast("Reviewer sent this to human approval — open Approvals in the sidebar.");
+  }
+  if (data.status === "NO_DATA") {
+    toast("No matching knowledge in the index — check Research brief or ingest documents.");
+    showResultTab("brief");
   }
   if (data.status === "BLOCKED" || data.status === "MODERATED") {
     toast(data.error || data.status, true);

@@ -9,6 +9,8 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import com.hs.research.rag.config.RagSettings;
+
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
@@ -39,14 +41,17 @@ public class HybridRetriever {
 	private final BM25Retriever bm25Retriever;
 	private final EmbeddingModel embeddingModel;
 	private final EmbeddingStore<TextSegment> embeddingStore;
+	private final RagSettings ragSettings;
 
 	public HybridRetriever(
 			BM25Retriever bm25Retriever,
 			EmbeddingModel embeddingModel,
-			@Qualifier("researchEmbeddingStore") EmbeddingStore<TextSegment> embeddingStore) {
+			@Qualifier("researchEmbeddingStore") EmbeddingStore<TextSegment> embeddingStore,
+			RagSettings ragSettings) {
 		this.bm25Retriever = bm25Retriever;
 		this.embeddingModel = embeddingModel;
 		this.embeddingStore = embeddingStore;
+		this.ragSettings = ragSettings;
 	}
 
 	// ── Public API ──────────────────────────────────────────────────────────────
@@ -72,7 +77,7 @@ public class HybridRetriever {
 		EmbeddingSearchRequest searchRequest = EmbeddingSearchRequest.builder()
 				.queryEmbedding(queryEmbedding)
 				.maxResults(maxResults)
-				.minScore(0.25)
+				.minScore(ragSettings.effectiveMinVectorScore())
 				.build();
 		List<EmbeddingMatch<TextSegment>> matches = embeddingStore.search(searchRequest).matches();
 		return matches.stream().map(EmbeddingMatch::embedded).toList();

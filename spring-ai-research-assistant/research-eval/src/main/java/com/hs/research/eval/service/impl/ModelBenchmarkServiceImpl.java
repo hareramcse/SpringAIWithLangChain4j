@@ -62,15 +62,16 @@ public class ModelBenchmarkServiceImpl implements ModelBenchmarkService {
 			String answerPowerful = powerfulModel.chat(prompt);
 			long latencyPowerful = System.currentTimeMillis() - start;
 
+			List<String> contextChunks = retrieved.stream().map(TextSegment::text).toList();
 			EvaluationService.EvalResult evalPowerful = evaluationService.evaluate(
-					entry.query(), context, answerPowerful);
+					entry.query(), contextChunks, answerPowerful);
 
 			start = System.currentTimeMillis();
 			String answerFast = fastModel.chat(prompt);
 			long latencyFast = System.currentTimeMillis() - start;
 
 			EvaluationService.EvalResult evalFast = evaluationService.evaluate(
-					entry.query(), context, answerFast);
+					entry.query(), contextChunks, answerFast);
 
 			totalScorePowerful += evalPowerful.overallScore();
 			totalScoreFast += evalFast.overallScore();

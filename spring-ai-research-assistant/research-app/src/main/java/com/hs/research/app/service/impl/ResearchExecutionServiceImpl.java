@@ -12,6 +12,7 @@ import com.hs.research.agents.service.OrchestratorService;
 import com.hs.research.agents.service.OrchestratorService.OrchestratorResult;
 import com.hs.research.app.service.ResearchExecutionService;
 import com.hs.research.infra.service.SemanticCacheService;
+import com.hs.research.rag.config.RagSettings;
 
 import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 	private final SemanticCacheService cacheService;
 	private final ModelRouter modelRouter;
 	private final OrchestratorService orchestratorService;
+	private final RagSettings ragSettings;
 
 	@Override
 	@Observed(name = "research.execute", contextualName = "research-pipeline")
@@ -44,7 +46,8 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 		}
 		String safeQuestion = guardrailResult.processedInput();
 
-		if (!skipCache) {
+		boolean useSemanticCache = !ragSettings.isStrictKnowledgeBaseOnly();
+		if (useSemanticCache && !skipCache) {
 			Optional<String> cached = cacheService.lookup(safeQuestion);
 			if (cached.isPresent()) {
 				log.info("Returning cached response");
@@ -70,7 +73,7 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 			}
 		}
 
-		if (result.report() != null) {
+		if (useSemanticCache && result.report() != null && !"NO_DATA".equals(result.status())) {
 			cacheService.store(safeQuestion, result.report());
 		}
 

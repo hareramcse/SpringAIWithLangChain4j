@@ -8,20 +8,20 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.hs.research.rag.config.RagSettings;
 import com.hs.research.rag.rag.ContextualCompressor;
 import com.hs.research.rag.rag.HybridRetriever;
 import com.hs.research.rag.rag.MetadataFilter;
 import com.hs.research.rag.rag.QueryPlanner;
 import com.hs.research.rag.service.AdvancedRagService;
+import com.hs.research.rag.service.RankedSegment;
 import com.hs.research.rag.service.ReRankingService;
 
 import dev.langchain4j.data.segment.TextSegment;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AdvancedRagServiceImpl implements AdvancedRagService {
 
 	private final HybridRetriever hybridRetriever;
@@ -29,6 +29,22 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 	private final MetadataFilter metadataFilter;
 	private final ReRankingService reRankingService;
 	private final ContextualCompressor contextualCompressor;
+	private final RagSettings ragSettings;
+
+	public AdvancedRagServiceImpl(
+			HybridRetriever hybridRetriever,
+			QueryPlanner queryPlanner,
+			MetadataFilter metadataFilter,
+			ReRankingService reRankingService,
+			ContextualCompressor contextualCompressor,
+			RagSettings ragSettings) {
+		this.hybridRetriever = hybridRetriever;
+		this.queryPlanner = queryPlanner;
+		this.metadataFilter = metadataFilter;
+		this.reRankingService = reRankingService;
+		this.contextualCompressor = contextualCompressor;
+		this.ragSettings = ragSettings;
+	}
 
 	private static final int INITIAL_RETRIEVAL_COUNT = 15;
 	private static final int RERANK_TOP_K = 5;
@@ -68,8 +84,16 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 			return retrieved;
 		}
 
-		List<TextSegment> reRanked = reRankingService.reRank(query, retrieved, RERANK_TOP_K);
-		log.info("Step 4 - Re-Ranking: {} segments", reRanked.size());
+		List<TextSegment> reRanked = applyRelevanceThreshold(
+				reRankingService.rank(query, retrieved, RERANK_TOP_K));
+		log.info("Step 4 - Re-Ranking: {} segments (strictKb={}, minScore>={})",
+				reRanked.size(), ragSettings.isStrictKnowledgeBaseOnly(),
+				ragSettings.effectiveMinRerankScore());
+
+		if (reRanked.isEmpty()) {
+			log.warn("No segments passed relevance threshold — pipeline returning empty");
+			return List.of();
+		}
 
 		List<TextSegment> compressed = contextualCompressor.compress(query, reRanked);
 		if (compressed.isEmpty() && !reRanked.isEmpty()) {
@@ -91,7 +115,15 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 			deduplicated.putIfAbsent(seg.text(), seg);
 		}
 		List<TextSegment> retrieved = new ArrayList<>(deduplicated.values());
-		return reRankingService.reRank(query, retrieved, RERANK_TOP_K);
+		return applyRelevanceThreshold(reRankingService.rank(query, retrieved, RERANK_TOP_K));
+	}
+
+	private List<TextSegment> applyRelevanceThreshold(List<RankedSegment> ranked) {
+		int minScore = ragSettings.effectiveMinRerankScore();
+		return ranked.stream()
+				.filter(r -> r.score() >= minScore)
+				.map(RankedSegment::segment)
+				.toList();
 	}
 
 	@Override

@@ -70,6 +70,6 @@ Confidence Level: MEDIUM
 Gaps Identified: No data found on benchmark comparisons after March 2024.
 
 ## Important Rules
-- ALWAYS use tools to search — never fabricate information.
-- If no relevant information is found, say so honestly.
+- Use ONLY the knowledge base context provided with the user message — never fabricate information.
+- If no relevant information is found in that context, say so honestly.
 - Prefer depth over breadth: thorough answers on fewer sub-questions beat shallow answers on many.

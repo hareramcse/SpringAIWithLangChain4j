@@ -7,6 +7,8 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import com.hs.research.rag.config.RagSettings;
+import com.hs.research.rag.service.RankedSegment;
 import com.hs.research.rag.service.ReRankingService;
 
 import dev.langchain4j.data.segment.TextSegment;
@@ -18,32 +20,39 @@ import lombok.extern.slf4j.Slf4j;
 public class ReRankingServiceImpl implements ReRankingService {
 
 	private final ChatModel fastModel;
+	private final RagSettings ragSettings;
 
-	public ReRankingServiceImpl(@Qualifier("fastModel") ChatModel fastModel) {
+	public ReRankingServiceImpl(
+			@Qualifier("fastModel") ChatModel fastModel,
+			RagSettings ragSettings) {
 		this.fastModel = fastModel;
+		this.ragSettings = ragSettings;
 	}
 
 	@Override
 	public List<TextSegment> reRank(String query, List<TextSegment> candidates, int topK) {
+		return rank(query, candidates, topK).stream()
+				.map(RankedSegment::segment)
+				.toList();
+	}
+
+	@Override
+	public List<RankedSegment> rank(String query, List<TextSegment> candidates, int topK) {
 		if (candidates.isEmpty()) {
-			return candidates;
+			return List.of();
 		}
 
-		List<ScoredSegment> scored = new ArrayList<>();
+		List<RankedSegment> scored = new ArrayList<>();
 		for (TextSegment segment : candidates) {
 			int score = scoreRelevance(query, segment.text());
-			scored.add(new ScoredSegment(segment, score));
+			scored.add(new RankedSegment(segment, score));
 		}
 
-		scored.sort(Comparator.comparingInt(ScoredSegment::score).reversed());
+		scored.sort(Comparator.comparingInt(RankedSegment::score).reversed());
 
-		List<TextSegment> reRanked = scored.stream()
-				.limit(topK)
-				.map(ScoredSegment::segment)
-				.toList();
-
-		log.info("Re-ranked {} candidates down to top-{}", candidates.size(), topK);
-		return reRanked;
+		List<RankedSegment> top = scored.stream().limit(topK).toList();
+		log.info("Re-ranked {} candidates down to top-{}", candidates.size(), top.size());
+		return top;
 	}
 
 	private int scoreRelevance(String query, String chunkText) {
@@ -61,8 +70,9 @@ public class ReRankingServiceImpl implements ReRankingService {
 			String response = fastModel.chat(prompt).trim();
 			return Integer.parseInt(response.replaceAll("[^0-9]", "").substring(0, 1));
 		} catch (Exception e) {
-			log.warn("Failed to parse re-ranking score, defaulting to 5: {}", e.getMessage());
-			return 5;
+			int fallback = ragSettings.isStrictKnowledgeBaseOnly() ? 1 : 5;
+			log.warn("Failed to parse re-ranking score, defaulting to {}: {}", fallback, e.getMessage());
+			return fallback;
 		}
 	}
 
@@ -70,5 +80,4 @@ public class ReRankingServiceImpl implements ReRankingService {
 		return text.length() <= maxLength ? text : text.substring(0, maxLength) + "...";
 	}
 
-	private record ScoredSegment(TextSegment segment, int score) {}
 }

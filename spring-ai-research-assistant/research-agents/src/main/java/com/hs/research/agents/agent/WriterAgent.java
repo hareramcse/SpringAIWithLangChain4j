@@ -5,6 +5,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
+import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
+import com.hs.research.rag.config.RagSettings;
+
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 
@@ -14,12 +17,15 @@ import lombok.extern.slf4j.Slf4j;
 public class WriterAgent {
 
 	private final ChatModel powerfulModel;
+	private final RagSettings ragSettings;
 	private final String systemPrompt;
 
 	public WriterAgent(
 			@Qualifier("powerfulModel") ChatModel powerfulModel,
+			RagSettings ragSettings,
 			@Value("classpath:prompts/writer-system.txt") Resource systemPromptResource) throws Exception {
 		this.powerfulModel = powerfulModel;
+		this.ragSettings = ragSettings;
 		this.systemPrompt = new String(systemPromptResource.getContentAsByteArray());
 	}
 
@@ -31,14 +37,10 @@ public class WriterAgent {
 	 * @param researchBrief the synthesized research findings
 	 * @return a JSON report string (markdown fences stripped)
 	 */
-	public String writeReport(String researchBrief) {
+	public String writeReport(String researchBrief, String knowledgeBaseContext) {
 		log.info("Writer Agent: generating report from research brief ({} chars)", researchBrief.length());
 
-		String fullPrompt = """
-				%s
-
-				## Research Brief to Transform
-				%s""".formatted(systemPrompt, researchBrief);
+		String fullPrompt = buildReportPrompt(researchBrief, knowledgeBaseContext);
 
 		String report = powerfulModel.chat(fullPrompt);
 		log.info("Writer Agent: report generated ({} chars)", report.length());
@@ -53,7 +55,7 @@ public class WriterAgent {
 	 * @param reviewFeedback  the Reviewer's JSON feedback
 	 * @return a revised JSON report string
 	 */
-	public String reviseReport(String originalReport, String reviewFeedback) {
+	public String reviseReport(String originalReport, String reviewFeedback, String knowledgeBaseContext) {
 		log.info("Writer Agent: revising report based on reviewer feedback");
 
 		String revisionPrompt = """
@@ -66,7 +68,8 @@ public class WriterAgent {
 				%s
 
 				Please revise the report addressing all the issues raised by the reviewer.
-				Maintain the same JSON structure.""".formatted(systemPrompt, originalReport, reviewFeedback);
+				Maintain the same JSON structure.""".formatted(
+				buildPromptHeader(knowledgeBaseContext), originalReport, reviewFeedback);
 
 		String revised = powerfulModel.chat(revisionPrompt);
 		log.info("Writer Agent: revision complete ({} chars)", revised.length());
@@ -79,6 +82,29 @@ public class WriterAgent {
 	 * LLMs often wrap JSON in markdown code fences ({@code ```json ... ```}).
 	 * This strips them so the result is parseable JSON.
 	 */
+	private String buildReportPrompt(String researchBrief, String knowledgeBaseContext) {
+		return """
+				%s
+
+				## Research Brief to Transform
+				%s""".formatted(buildPromptHeader(knowledgeBaseContext), researchBrief);
+	}
+
+	private String buildPromptHeader(String knowledgeBaseContext) {
+		String head = ragSettings.isStrictKnowledgeBaseOnly()
+				? systemPrompt + "\n\n" + KnowledgeBaseGrounding.STRICT_WRITER_ADDENDUM
+				: systemPrompt;
+		if (!ragSettings.isStrictKnowledgeBaseOnly()
+				|| knowledgeBaseContext == null
+				|| knowledgeBaseContext.isBlank()) {
+			return head;
+		}
+		return head + """
+
+				## Knowledge Base Context (only facts from here may appear in the report)
+				%s""".formatted(knowledgeBaseContext);
+	}
+
 	private String stripMarkdownFences(String response) {
 		String cleaned = response.trim();
 		if (cleaned.startsWith("```json")) {

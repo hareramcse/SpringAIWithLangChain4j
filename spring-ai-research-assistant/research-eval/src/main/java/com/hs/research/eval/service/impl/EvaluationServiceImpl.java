@@ -1,10 +1,12 @@
 package com.hs.research.eval.service.impl;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import com.hs.research.eval.dokimos.DokimosJudgeFactory;
 import com.hs.research.eval.service.EvaluationService;
 
 import dev.dokimos.core.EvalTestCase;
@@ -12,6 +14,7 @@ import dev.dokimos.core.EvalTestCaseParam;
 import dev.dokimos.core.Evaluator;
 import dev.dokimos.core.JudgeLM;
 import dev.dokimos.core.evaluators.ContextualRelevanceEvaluator;
+import dev.dokimos.core.evaluators.EvaluationException;
 import dev.dokimos.core.evaluators.FaithfulnessEvaluator;
 import dev.dokimos.core.evaluators.HallucinationEvaluator;
 import dev.dokimos.core.evaluators.LLMJudgeEvaluator;
@@ -25,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 public class EvaluationServiceImpl implements EvaluationService {
 
 	private static final String RETRIEVAL_CONTEXT_KEY = "retrievalContext";
+	private static final int MAX_JUDGE_CONTEXT_CHARS = 12_000;
 
 	private final Evaluator faithfulnessEvaluator;
 	private final Evaluator answerRelevanceEvaluator;
@@ -33,8 +37,8 @@ public class EvaluationServiceImpl implements EvaluationService {
 	private final Evaluator contextualRelevanceEvaluator;
 	private final Evaluator completenessEvaluator;
 
-	public EvaluationServiceImpl(@Qualifier("powerfulModel") ChatModel powerfulModel) {
-		JudgeLM judge = LangChain4jSupport.asJudge(powerfulModel);
+	public EvaluationServiceImpl(@Qualifier("fastModel") ChatModel judgeModel) {
+		JudgeLM judge = DokimosJudgeFactory.from(judgeModel);
 
 		this.faithfulnessEvaluator = FaithfulnessEvaluator.builder()
 				.name("Faithfulness")
@@ -90,14 +94,26 @@ public class EvaluationServiceImpl implements EvaluationService {
 	}
 
 	@Override
-	public EvalResult evaluate(String question, String retrievedContext, String generatedAnswer) {
+	public EvalResult evaluate(String question, List<String> contextChunks, String generatedAnswer) {
 		log.info("Running Dokimos evaluation for question: '{}'", question);
 
-		EvalTestCase testCase = ragTestCase(question, retrievedContext, generatedAnswer);
+		List<String> contextForJudge = limitContextChunks(contextChunks);
+		if (contextForJudge.isEmpty()) {
+			log.warn("Skipping Dokimos eval — no retrieved context chunks");
+			return new EvalResult(0, 0, 0, 0.0, "NO_CONTEXT");
+		}
 
-		double faithfulness = faithfulnessEvaluator.evaluate(testCase).score();
-		double relevance = answerRelevanceEvaluator.evaluate(testCase).score();
-		double hallucinationRate = hallucinationEvaluator.evaluate(testCase).score();
+		String answer = generatedAnswer != null ? generatedAnswer.strip() : "";
+		if (answer.isBlank()) {
+			log.warn("Skipping Dokimos eval — no answer to score");
+			return new EvalResult(0, 0, 0, 0.0, "NO_ANSWER");
+		}
+
+		EvalTestCase testCase = ragTestCase(question, contextForJudge, answer);
+
+		double faithfulness = safeScore(faithfulnessEvaluator, testCase, 0.0, "faithfulness");
+		double relevance = safeScore(answerRelevanceEvaluator, testCase, 0.0, "answer relevance");
+		double hallucinationRate = safeScore(hallucinationEvaluator, testCase, 1.0, "hallucination");
 
 		int faithfulness10 = scaleToTen(faithfulness);
 		int relevance10 = scaleToTen(relevance);
@@ -142,12 +158,45 @@ public class EvaluationServiceImpl implements EvaluationService {
 				composite);
 	}
 
-	private static EvalTestCase ragTestCase(String question, String retrievedContext, String generatedAnswer) {
+	private static EvalTestCase ragTestCase(String question, List<String> contextChunks, String generatedAnswer) {
 		return EvalTestCase.builder()
 				.input(question)
 				.actualOutput(LangChain4jSupport.OUTPUT_KEY, generatedAnswer)
-				.actualOutput(LangChain4jSupport.CONTEXT_KEY, retrievedContext)
+				.actualOutput(LangChain4jSupport.CONTEXT_KEY, contextChunks)
 				.build();
+	}
+
+	private static List<String> limitContextChunks(List<String> chunks) {
+		if (chunks == null || chunks.isEmpty()) {
+			return List.of();
+		}
+		List<String> limited = new ArrayList<>();
+		int total = 0;
+		for (String chunk : chunks) {
+			if (chunk == null || chunk.isBlank()) {
+				continue;
+			}
+			if (total >= MAX_JUDGE_CONTEXT_CHARS) {
+				break;
+			}
+			int remaining = MAX_JUDGE_CONTEXT_CHARS - total;
+			String piece = chunk.length() <= remaining ? chunk : chunk.substring(0, remaining);
+			limited.add(piece);
+			total += piece.length();
+		}
+		return limited;
+	}
+
+	private static double safeScore(Evaluator evaluator, EvalTestCase testCase, double fallback, String label) {
+		try {
+			return evaluator.evaluate(testCase).score();
+		} catch (EvaluationException e) {
+			log.warn("Dokimos {} evaluator failed (using fallback {}): {}", label, fallback, e.getMessage());
+			return fallback;
+		} catch (RuntimeException e) {
+			log.warn("Dokimos {} evaluator error (using fallback {}): {}", label, fallback, e.getMessage());
+			return fallback;
+		}
 	}
 
 	private static List<String> segmentTexts(List<TextSegment> retrieved) {
@@ -158,7 +207,7 @@ public class EvaluationServiceImpl implements EvaluationService {
 	}
 
 	private static int scaleToTen(double normalizedScore) {
-		return Math.max(1, Math.min(10, (int) Math.round(clamp(normalizedScore) * 10)));
+		return Math.max(0, Math.min(10, (int) Math.round(clamp(normalizedScore) * 10)));
 	}
 
 	private static double clamp(double value) {

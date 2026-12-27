@@ -16,6 +16,7 @@ public class ResearchPipelineState extends AgentState {
 	public static final String RESEARCH_BRIEF = "research_brief";
 	public static final String RESEARCHER_CONFIDENCE = "researcher_confidence";
 	public static final String SOURCES = "sources";
+	public static final String KB_CONTEXT = "kb_context";
 	public static final String REPORT = "report";
 	public static final String REVIEW_JSON = "review_json";
 	public static final String VERDICT = "verdict";
@@ -31,6 +32,7 @@ public class ResearchPipelineState extends AgentState {
 			Map.entry(RESEARCH_BRIEF, Channels.bare()),
 			Map.entry(RESEARCHER_CONFIDENCE, Channels.bare()),
 			Map.entry(SOURCES, Channels.bare()),
+			Map.entry(KB_CONTEXT, Channels.bare()),
 			Map.entry(REPORT, Channels.bare()),
 			Map.entry(REVIEW_JSON, Channels.bare()),
 			Map.entry(VERDICT, Channels.bare()),
@@ -60,6 +62,10 @@ public class ResearchPipelineState extends AgentState {
 	@SuppressWarnings("unchecked")
 	public List<String> sources() {
 		return value(SOURCES).map(v -> (List<String>) v).orElse(List.of());
+	}
+
+	public String kbContext() {
+		return value(KB_CONTEXT).map(Object::toString).orElse(null);
 	}
 
 	public String report() {

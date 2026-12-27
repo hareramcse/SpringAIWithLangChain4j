@@ -50,6 +50,10 @@ app:
   rag:
     # Load sample-ai-research.txt when the embeddings table is empty; rebuild BM25 from pgvector on every startup.
     bootstrap-sample-kb: ${BOOTSTRAP_SAMPLE_KB:true}
+    # When true, pipeline and follow-up chat use retrieved KB chunks only (semantic cache is disabled).
+    strict-knowledge-base-only: ${STRICT_KB_ONLY:true}
+    min-vector-score: ${RAG_MIN_VECTOR_SCORE:0.45}
+    min-rerank-score: ${RAG_MIN_RERANK_SCORE:7}
   pgvector:
     host: ${DB_HOST:localhost}
     port: ${DB_PORT:5433}

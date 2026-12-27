@@ -6,7 +6,10 @@ import dev.langchain4j.data.segment.TextSegment;
 
 public interface EvaluationService {
 
-	EvalResult evaluate(String question, String retrievedContext, String generatedAnswer);
+	/**
+	 * @param contextChunks retrieved KB chunk texts (Dokimos faithfulness expects a list under {@code context})
+	 */
+	EvalResult evaluate(String question, List<String> contextChunks, String generatedAnswer);
 
 	GoldMetricsResult computeGoldMetrics(
 			String question,

@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
+import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
+import com.hs.research.rag.config.RagSettings;
 import com.hs.research.rag.service.AdvancedRagService;
 
 import dev.langchain4j.data.segment.TextSegment;
@@ -22,14 +24,17 @@ public class ResearcherAgent {
 
 	private final ChatModel powerfulModel;
 	private final AdvancedRagService ragService;
+	private final RagSettings ragSettings;
 	private final String systemPrompt;
 
 	public ResearcherAgent(
 			@Qualifier("powerfulModel") ChatModel powerfulModel,
 			AdvancedRagService ragService,
+			RagSettings ragSettings,
 			@Value("classpath:prompts/researcher-system.txt") Resource systemPromptResource) throws Exception {
 		this.powerfulModel = powerfulModel;
 		this.ragService = ragService;
+		this.ragSettings = ragSettings;
 		this.systemPrompt = new String(systemPromptResource.getContentAsByteArray());
 	}
 
@@ -49,12 +54,14 @@ public class ResearcherAgent {
 
 		if (retrievedSegments.isEmpty()) {
 			log.warn("Researcher Agent: no relevant documents found");
-			return new ResearchResult(
-					"No relevant information found in the knowledge base for this question.",
-					List.of(), "NONE");
+			return insufficientResult(
+					"No relevant information found in the knowledge base for this question.");
 		}
 
 		String context = ragService.formatAsContext(retrievedSegments);
+		String promptHead = ragSettings.isStrictKnowledgeBaseOnly()
+				? systemPrompt + "\n\n" + KnowledgeBaseGrounding.STRICT_RESEARCHER_ADDENDUM
+				: systemPrompt;
 
 		String fullPrompt = """
 				%s
@@ -63,10 +70,16 @@ public class ResearcherAgent {
 				%s
 
 				## User Question
-				%s""".formatted(systemPrompt, context, question);
+				%s""".formatted(promptHead, context, question);
 
 		String researchBrief = powerfulModel.chat(fullPrompt);
 		log.info("Researcher Agent: completed research brief ({} chars)", researchBrief.length());
+
+		if (ragSettings.isStrictKnowledgeBaseOnly() && KnowledgeBaseGrounding.isInsufficient(researchBrief)) {
+			log.warn("Researcher Agent: model reported insufficient KB evidence");
+			return insufficientResult(
+					"No relevant information found in the knowledge base for this question.");
+		}
 
 		List<String> sources = retrievedSegments.stream()
 				.map(s -> s.metadata().getString("source"))
@@ -74,7 +87,11 @@ public class ResearcherAgent {
 				.distinct()
 				.collect(Collectors.toList());
 
-		return new ResearchResult(researchBrief, sources, determineConfidence(retrievedSegments));
+		return new ResearchResult(researchBrief, sources, determineConfidence(retrievedSegments), context);
+	}
+
+	private static ResearchResult insufficientResult(String message) {
+		return new ResearchResult(message, List.of(), "NONE", null);
 	}
 
 	// ── Private helpers ─────────────────────────────────────────────────────────
@@ -98,6 +115,7 @@ public class ResearcherAgent {
 	public record ResearchResult(
 			String brief,
 			List<String> sources,
-			String confidence
+			String confidence,
+			String knowledgeBaseContext
 	) {}
 }
