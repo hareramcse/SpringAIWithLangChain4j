@@ -433,6 +433,7 @@ function mountWorkflow() {
         <div>
           <label class="field-label" for="wfWorkflowId">Workflow ID (resume)</label>
           <input type="number" id="wfWorkflowId" placeholder="e.g. 12" />
+          <p class="hint" id="wfResumeHint"></p>
         </div>
         <div style="display:flex;align-items:flex-end;gap:0.5rem">
           <button class="btn secondary" id="wfResumeBtn">Resume workflow</button>
@@ -545,6 +546,37 @@ function bindWorkflow() {
     }
   };
 
+  async function refreshWorkflowResumeHint() {
+    const id = document.getElementById("wfWorkflowId").value.trim();
+    const hint = document.getElementById("wfResumeHint");
+    const resumeBtn = document.getElementById("wfResumeBtn");
+    if (!id) {
+      hint.textContent = "";
+      resumeBtn.disabled = false;
+      return;
+    }
+    try {
+      const data = await api(`/api/workflow/${id}`);
+      const state = data.workflow?.currentState;
+      if (state === "COMPLETED") {
+        hint.textContent = "This workflow already finished — Start workflow creates a new ID. Resume is only for interrupted runs.";
+        resumeBtn.disabled = true;
+      } else if (state === "FAILED" || state === "RESEARCHING" || state === "WRITING" || state === "REVIEWING") {
+        hint.textContent = "State: " + state + ". Resume continues from the LangGraph checkpoint when one exists.";
+        resumeBtn.disabled = false;
+      } else {
+        hint.textContent = state ? "State: " + state + "." : "";
+        resumeBtn.disabled = !data.workflow?.currentState || state === "CREATED";
+      }
+    } catch {
+      hint.textContent = "";
+      resumeBtn.disabled = false;
+    }
+  }
+
+  document.getElementById("wfWorkflowId").addEventListener("change", refreshWorkflowResumeHint);
+  document.getElementById("wfWorkflowId").addEventListener("blur", refreshWorkflowResumeHint);
+
   document.getElementById("wfResumeBtn").onclick = async () => {
     const id = document.getElementById("wfWorkflowId").value;
     if (!id) return toast("Enter a workflow ID to resume", true);
@@ -557,7 +589,7 @@ function bindWorkflow() {
       await beginPoll(workflowId, runId);
     } catch (e) {
       document.getElementById("wfStartBtn").disabled = false;
-      document.getElementById("wfResumeBtn").disabled = false;
+      await refreshWorkflowResumeHint();
       toast(e.message, true);
     }
   };

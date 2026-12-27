@@ -50,7 +50,8 @@ public enum WorkflowState {
 		return this == COMPLETED || this == FAILED;
 	}
 
+	/** Mid-flight and {@link #FAILED} (e.g. after shutdown) may resume when a graph checkpoint exists. */
 	public boolean isResumable() {
-		return this != COMPLETED && this != FAILED && this != CREATED;
+		return this != COMPLETED && this != CREATED;
 	}
 }

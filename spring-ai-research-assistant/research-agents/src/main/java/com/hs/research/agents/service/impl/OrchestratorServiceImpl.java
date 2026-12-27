@@ -2,6 +2,7 @@ package com.hs.research.agents.service.impl;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphInput;
@@ -46,12 +47,15 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 			GraphInput input = GraphInput.args(newRunInputs(question, runId, startTime));
 
 			if (resumeGraph && StringUtils.hasText(graphThreadId)) {
-				StateSnapshot<ResearchPipelineState> snapshot = graph.getState(config);
-				if (hasPendingWork(snapshot)) {
+				Optional<StateSnapshot<ResearchPipelineState>> snapshot = graph.stateOf(config);
+				if (snapshot.isPresent() && hasPendingWork(snapshot.get())) {
 					resumed = true;
 					input = resumeInput(runId);
 					log.info("Resuming LangGraph thread {} (next nodes: {})",
-							graphThreadId, snapshot.next());
+							graphThreadId, snapshot.get().next());
+				} else {
+					log.info("No pending LangGraph checkpoint for thread {} — starting pipeline from scratch",
+							graphThreadId);
 				}
 			}
 

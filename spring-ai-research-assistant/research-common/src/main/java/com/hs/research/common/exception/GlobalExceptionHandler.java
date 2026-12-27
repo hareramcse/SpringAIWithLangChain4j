@@ -49,6 +49,14 @@ public class GlobalExceptionHandler {
 				request.getDescription(false), Instant.now()));
 	}
 
+	@ExceptionHandler(WorkflowNotResumableException.class)
+	public ResponseEntity<ErrorResponse> handleWorkflowNotResumable(
+			WorkflowNotResumableException ex, WebRequest request) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(
+				409, "Workflow Not Resumable", ex.getMessage(),
+				request.getDescription(false), Instant.now()));
+	}
+
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ErrorResponse> handleGeneral(
 			Exception ex, WebRequest request) {

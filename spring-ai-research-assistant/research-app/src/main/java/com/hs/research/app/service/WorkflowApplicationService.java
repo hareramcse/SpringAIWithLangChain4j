@@ -3,8 +3,11 @@ package com.hs.research.app.service;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -12,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hs.research.agents.graph.GraphThreadIds;
 import com.hs.research.common.dto.ResearchResponse;
 import com.hs.research.common.dto.WorkflowRunAccepted;
+import com.hs.research.common.exception.WorkflowNotResumableException;
 import com.hs.research.workflow.workflow.WorkflowAuditEntry;
 import com.hs.research.workflow.workflow.WorkflowExecution;
 import com.hs.research.workflow.workflow.WorkflowState;
@@ -36,6 +40,7 @@ public class WorkflowApplicationService {
 
 	private final ConcurrentHashMap<Long, String> activeRunByWorkflow = new ConcurrentHashMap<>();
 	private final WorkflowRunContext workflowRunContext;
+	private final AtomicBoolean applicationShuttingDown = new AtomicBoolean(false);
 
 	public WorkflowApplicationService(
 			WorkflowStateMachine stateMachine,
@@ -50,6 +55,12 @@ public class WorkflowApplicationService {
 		this.workflowRunContext = workflowRunContext;
 		this.researchRunExecutor = researchRunExecutor;
 		this.resumableWorkflowService = resumableWorkflowService;
+	}
+
+	@EventListener(ContextClosedEvent.class)
+	public void onContextClosed() {
+		applicationShuttingDown.set(true);
+		log.warn("Application shutting down — in-flight workflow runs will not be marked COMPLETED");
 	}
 
 	public WorkflowRunAccepted startAsync(String question, boolean skipCache) {
@@ -88,8 +99,7 @@ public class WorkflowApplicationService {
 			throw new IllegalArgumentException("Workflow not found: " + workflowId);
 		}
 		if (!execution.getCurrentState().isResumable()) {
-			throw new IllegalStateException(
-					"Workflow " + workflowId + " is not resumable from state " + execution.getCurrentState());
+			throw new WorkflowNotResumableException(workflowId, execution.getCurrentState().name());
 		}
 		String runId = runRegistry.create();
 		activeRunByWorkflow.put(workflowId, runId);
@@ -123,6 +133,11 @@ public class WorkflowApplicationService {
 					question, skipCache, null, null, runId, graphThread, resumeGraph);
 			long duration = System.currentTimeMillis() - start;
 
+			if (applicationShuttingDown.get()) {
+				abortForShutdown(workflowId, runId);
+				return;
+			}
+
 			stateMachine.transition(workflowId, WorkflowState.WRITING, "Researcher", null, null,
 					"Research brief complete");
 			stateMachine.transition(workflowId, WorkflowState.REVIEWING, "Writer", duration, null,
@@ -135,6 +150,10 @@ public class WorkflowApplicationService {
 
 			runRegistry.complete(runId, response);
 		} catch (Exception e) {
+			if (applicationShuttingDown.get()) {
+				abortForShutdown(workflowId, runId);
+				return;
+			}
 			log.error("Workflow {} failed: {}", workflowId, e.getMessage(), e);
 			try {
 				stateMachine.transition(workflowId, WorkflowState.FAILED, "Workflow coordinator", null, null,
@@ -144,6 +163,17 @@ public class WorkflowApplicationService {
 			}
 			runRegistry.fail(runId, e.getMessage() != null ? e.getMessage() : "Workflow failed");
 		}
+	}
+
+	private void abortForShutdown(long workflowId, String runId) {
+		log.warn("Workflow {} interrupted by application shutdown (run {})", workflowId, runId);
+		try {
+			stateMachine.transition(workflowId, WorkflowState.FAILED, "Workflow coordinator", null, null,
+					"Application stopped while pipeline was running — use Resume to continue from checkpoint");
+		} catch (Exception ex) {
+			log.warn("Could not mark workflow {} FAILED on shutdown: {}", workflowId, ex.getMessage());
+		}
+		runRegistry.fail(runId, "Application stopped while pipeline was running");
 	}
 
 	private static WorkflowState mapTerminal(String status) {
