@@ -1,10 +1,15 @@
 services:
-    postgres:
-        image: pgvector/pgvector:pg17
-        container_name: pgvector
-        ports:
-            - "5432:5432"
-        environment:
-            POSTGRES_USER: postgres
-            POSTGRES_PASSWORD: password
-            POSTGRES_DB: RAG
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: pgvector-rag
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: RAG
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d RAG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

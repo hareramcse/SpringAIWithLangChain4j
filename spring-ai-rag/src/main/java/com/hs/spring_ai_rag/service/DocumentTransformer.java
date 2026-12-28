@@ -11,15 +11,16 @@ import dev.langchain4j.data.document.splitter.DocumentSplitters;
 import dev.langchain4j.data.segment.TextSegment;
 
 @Service
-public class DataTransformerImpl implements DataTransformer {
+public class DocumentTransformer {
 
-	@Override
-	public List<TextSegment> transform(List<Document> documents) {
-		DocumentSplitter splitter = DocumentSplitters.recursive(300, 50);
+	private static final DocumentSplitter SPLITTER = DocumentSplitters.recursive(300, 50);
+
+	public List<TextSegment> toSegments(List<Document> documents) {
 		List<TextSegment> segments = new ArrayList<>();
-		for (Document doc : documents) {
-			segments.addAll(splitter.split(doc));
+		for (Document document : documents) {
+			segments.addAll(SPLITTER.split(document));
 		}
 		return segments;
 	}
+
 }

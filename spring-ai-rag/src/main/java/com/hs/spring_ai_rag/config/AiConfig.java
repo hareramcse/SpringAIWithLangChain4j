@@ -3,6 +3,7 @@ package com.hs.spring_ai_rag.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.chat.ChatModel;
@@ -19,7 +20,8 @@ import dev.langchain4j.store.embedding.pgvector.PgVectorEmbeddingStore;
 public class AiConfig {
 
 	@Bean
-	public EmbeddingStore<TextSegment> embeddingStore(
+	@Profile("!test")
+	EmbeddingStore<TextSegment> embeddingStore(
 			@Value("${app.pgvector.host}") String host,
 			@Value("${app.pgvector.port}") int port,
 			@Value("${app.pgvector.database}") String database,
@@ -40,7 +42,7 @@ public class AiConfig {
 	}
 
 	@Bean
-	public ContentRetriever contentRetriever(EmbeddingStore<TextSegment> embeddingStore, EmbeddingModel embeddingModel) {
+	ContentRetriever contentRetriever(EmbeddingStore<TextSegment> embeddingStore, EmbeddingModel embeddingModel) {
 		return EmbeddingStoreContentRetriever.builder()
 				.embeddingStore(embeddingStore)
 				.embeddingModel(embeddingModel)
@@ -50,7 +52,7 @@ public class AiConfig {
 	}
 
 	@Bean
-	public RetrievalAugmentor retrievalAugmentor(ContentRetriever contentRetriever, ChatModel chatModel) {
+	RetrievalAugmentor retrievalAugmentor(ContentRetriever contentRetriever, ChatModel chatModel) {
 		return DefaultRetrievalAugmentor.builder()
 				.queryTransformer(new ExpandingQueryTransformer(chatModel, 3))
 				.contentRetriever(contentRetriever)

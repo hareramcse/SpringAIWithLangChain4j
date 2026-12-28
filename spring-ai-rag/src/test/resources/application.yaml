@@ -1,0 +1,11 @@
+app:
+  rag:
+    load-on-startup: false
+
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: test-api-key
+    embedding-model:
+      api-key: test-api-key
+      dimensions: 512

@@ -1,6 +1,5 @@
-package com.hs.spring_ai_rag.controllers;
+package com.hs.spring_ai_rag.controller;
 
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,8 +16,8 @@ public class ChatController {
 	}
 
 	@PostMapping("/chat")
-	public ResponseEntity<String> getResponse(@RequestBody String query) {
-		return ResponseEntity.ok(chatService.chat(query));
+	public String chat(@RequestBody String query) {
+		return chatService.chat(query);
 	}
 
 }

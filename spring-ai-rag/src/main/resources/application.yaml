@@ -17,6 +17,8 @@ langchain4j:
       dimensions: 512
 
 app:
+  rag:
+    load-on-startup: true
   pgvector:
     host: localhost
     port: 5432
