@@ -9,50 +9,20 @@ import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.store.embedding.EmbeddingStore;
-import dev.langchain4j.store.embedding.pgvector.PgVectorEmbeddingStore;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Creates the PGVector embedding store and content retriever for the knowledge base.
- *
- * <p>The embedding store holds document chunks as vectors in PostgreSQL+pgvector.
- * The content retriever is used by the RAG pipeline to search for relevant chunks.</p>
- */
 @Slf4j
 @Configuration
 public class RagConfig {
 
-	/**
-	 * Knowledge base vector store — all ingested document chunks live here.
-	 * Table DDL: {@code db/migration/V1__research_assistant_schema.sql} (Flyway).
-	 */
 	@Bean("researchEmbeddingStore")
 	public EmbeddingStore<TextSegment> researchEmbeddingStore(
-			@Value("${app.pgvector.host}") String host,
-			@Value("${app.pgvector.port}") int port,
-			@Value("${app.pgvector.database}") String database,
-			@Value("${app.pgvector.user}") String user,
-			@Value("${app.pgvector.password}") String password,
-			@Value("${app.pgvector.table}") String table,
-			@Value("${app.pgvector.dimension}") int dimension) {
-		log.info("Initializing PGVector embedding store: {}:{}/{} table={}", host, port, database, table);
-		return PgVectorEmbeddingStore.builder()
-				.host(host)
-				.port(port)
-				.database(database)
-				.user(user)
-				.password(password)
-				.table(table)
-				.dimension(dimension)
-				.createTable(false)
-				.build();
+			PgVectorEmbeddingStoreFactory pgVectorFactory,
+			@Value("${app.pgvector.table}") String table) {
+		log.info("Knowledge base embedding store table={}", table);
+		return pgVectorFactory.create(table);
 	}
 
-	/**
-	 * Default content retriever with minScore=0.5 and maxResults=10.
-	 * The {@link com.hs.research.rag.service.AdvancedRagService} builds on top
-	 * of this with hybrid retrieval, re-ranking, and compression.
-	 */
 	@Bean
 	public ContentRetriever contentRetriever(
 			EmbeddingStore<TextSegment> researchEmbeddingStore,

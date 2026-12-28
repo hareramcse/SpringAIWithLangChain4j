@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.hs.research.app.service.WorkflowApplicationService;
 import com.hs.research.common.dto.WorkflowRunAccepted;
-import com.hs.research.workflow.service.ResumableWorkflowService;
 import com.hs.research.workflow.workflow.WorkflowAuditEntry;
 import com.hs.research.workflow.workflow.WorkflowExecution;
 
@@ -30,9 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 public class WorkflowController {
 
 	private final WorkflowApplicationService workflowApplicationService;
-	private final ResumableWorkflowService legacyWorkflowService;
 
-	/** Async start — poll {@code GET /api/research/runs/{runId}} for live agent phase and result. */
 	@PostMapping("/runs")
 	public ResponseEntity<WorkflowRunAccepted> startWorkflowRun(@Valid @RequestBody WorkflowRunRequest request) {
 		log.info("Starting durable workflow for: '{}'", request.question());
@@ -63,24 +60,22 @@ public class WorkflowController {
 		return ResponseEntity.ok(workflowApplicationService.getAudit(id));
 	}
 
-	/** Legacy synchronous start (orchestrator only — prefer {@code POST /runs}). */
+	/** @deprecated Use {@code POST /runs} — same async durable pipeline. */
 	@PostMapping("/start")
-	public ResponseEntity<?> startWorkflowLegacy(@Valid @RequestBody WorkflowRunRequest request) {
-		return ResponseEntity.ok(legacyWorkflowService.start(request.question()));
+	public ResponseEntity<WorkflowRunAccepted> startWorkflowLegacy(@Valid @RequestBody WorkflowRunRequest request) {
+		return startWorkflowRun(request);
 	}
 
+	/** @deprecated Use {@code POST /{id}/resume-run}. */
 	@PostMapping("/{id}/resume")
-	public ResponseEntity<?> resumeWorkflowLegacy(@PathVariable Long id) {
-		return ResponseEntity.ok(legacyWorkflowService.resume(id));
+	public ResponseEntity<WorkflowRunAccepted> resumeWorkflowLegacy(@PathVariable Long id) {
+		return resumeWorkflowRun(id);
 	}
 
+	/** @deprecated Use {@code GET /{id}}. */
 	@GetMapping("/{id}/status")
 	public ResponseEntity<?> getStatusLegacy(@PathVariable Long id) {
-		WorkflowExecution execution = legacyWorkflowService.getStatus(id);
-		if (execution == null) {
-			return ResponseEntity.notFound().build();
-		}
-		return ResponseEntity.ok(execution);
+		return getWorkflow(id);
 	}
 
 	public record WorkflowRunRequest(@NotBlank String question, Boolean skipCache) {

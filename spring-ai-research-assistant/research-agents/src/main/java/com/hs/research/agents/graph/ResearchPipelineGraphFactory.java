@@ -317,20 +317,24 @@ public class ResearchPipelineGraphFactory {
 				return Map.of(ResearchPipelineState.STATUS, "IN_REVISION");
 			}
 		}
-		// No checkpoint interrupt (tests / no saver): legacy synchronous queue
-		String pipelineId = approvalGate.submitForApproval(
-				state.question(),
-				state.report(),
-				state.reviewJson(),
-				state.overallScore(),
-				"Review score (" + state.overallScore()
-						+ ") below threshold (" + humanReviewThreshold + ")",
-				null);
-		log.info("{}HITL queued pipelineId={} score={}",
-				PipelineLog.prefix(state.runId()), pipelineId, state.overallScore());
-		return Map.of(
-				ResearchPipelineState.STATUS, "AWAITING_APPROVAL",
-				ResearchPipelineState.APPROVAL_PIPELINE_ID, pipelineId);
+		if (checkpointSaver == null) {
+			String pipelineId = approvalGate.submitForApproval(
+					state.question(),
+					state.report(),
+					state.reviewJson(),
+					state.overallScore(),
+					"Review score (" + state.overallScore()
+							+ ") below threshold (" + humanReviewThreshold + ")",
+					null);
+			log.info("{}HITL queued (no checkpoint saver) pipelineId={} score={}",
+					PipelineLog.prefix(state.runId()), pipelineId, state.overallScore());
+			return Map.of(
+					ResearchPipelineState.STATUS, "AWAITING_APPROVAL",
+					ResearchPipelineState.APPROVAL_PIPELINE_ID, pipelineId);
+		}
+		log.warn("{}HITL interrupt expected — node ran without decision",
+				PipelineLog.prefix(state.runId()));
+		return Map.of(ResearchPipelineState.STATUS, "AWAITING_APPROVAL");
 	}
 
 	private String routeAfterHumanApproval(ResearchPipelineState state) {

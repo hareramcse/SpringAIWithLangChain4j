@@ -12,6 +12,7 @@ import com.hs.research.app.service.ResearchExecutionService;
 import com.hs.research.common.dto.CachedResearchPayload;
 import com.hs.research.common.dto.ResearchResponse;
 import com.hs.research.common.dto.ResearchResponse.EvalScores;
+import com.hs.research.common.dto.ResearchRunOptions;
 import com.hs.research.common.observability.CostTracker;
 import com.hs.research.common.observability.CostTracker.RunUsage;
 import com.hs.research.common.observability.CostTracker.UsageSnapshot;
@@ -43,19 +44,15 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 
 	@Override
 	@Observed(name = "research.execute", contextualName = "research-pipeline")
-	public ResearchResponse execute(String question, boolean skipCache, String uploadedFilename, Integer chunksIngested) {
-		return execute(question, skipCache, uploadedFilename, chunksIngested, null);
-	}
+	public ResearchResponse execute(ResearchRunOptions options) {
+		String question = options.question();
+		boolean skipCache = options.skipCache();
+		String uploadedFilename = options.uploadedFilename();
+		Integer chunksIngested = options.chunksIngested();
+		String runId = options.runId();
+		String graphThreadId = options.graphThreadId();
+		boolean resumeGraph = options.resumeGraph();
 
-	@Override
-	public ResearchResponse execute(
-			String question,
-			boolean skipCache,
-			String uploadedFilename,
-			Integer chunksIngested,
-			String runId,
-			String graphThreadId,
-			boolean resumeGraph) {
 		UsageSnapshot usageBefore = costTracker.snapshot();
 		notify(runId, "GUARDRAILS");
 

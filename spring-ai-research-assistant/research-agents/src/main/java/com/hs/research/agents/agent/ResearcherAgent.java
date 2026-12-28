@@ -1,7 +1,5 @@
 package com.hs.research.agents.agent;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -69,7 +67,7 @@ public class ResearcherAgent {
 			return researchWithSubQuestionTool(originalQuestion);
 		}
 
-		List<TextSegment> retrievedSegments = mergeRetrieval(retrievalQuery, originalQuestion);
+		List<TextSegment> retrievedSegments = ragService.retrieveCorrective(retrievalQuery, originalQuestion);
 
 		if (retrievedSegments.isEmpty()) {
 			log.warn("researcher no documents for retrieval='{}'", retrievalQuery);
@@ -183,19 +181,6 @@ public class ResearcherAgent {
 		}
 		return KnowledgeBaseGrounding.isInsufficient(research.brief())
 				|| (research.brief() != null && research.brief().contains("No relevant information found"));
-	}
-
-	private List<TextSegment> mergeRetrieval(String retrievalQuery, String originalQuestion) {
-		Map<String, TextSegment> deduped = new LinkedHashMap<>();
-		for (TextSegment segment : ragService.retrieve(retrievalQuery)) {
-			deduped.putIfAbsent(segment.text(), segment);
-		}
-		if (!retrievalQuery.equals(originalQuestion)) {
-			for (TextSegment segment : ragService.retrieve(originalQuestion)) {
-				deduped.putIfAbsent(segment.text(), segment);
-			}
-		}
-		return new ArrayList<>(deduped.values());
 	}
 
 	private static ResearchResult insufficientResult(String message) {

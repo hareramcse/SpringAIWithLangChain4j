@@ -5,7 +5,7 @@ import java.time.Instant;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -24,6 +24,20 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+	@ExceptionHandler(AsyncRequestNotUsableException.class)
+	public void asyncClientDisconnected(AsyncRequestNotUsableException ex) {
+		log.debug("Async client disconnected: {}", ex.getMessage());
+	}
+
+	@ExceptionHandler(HttpMessageNotWritableException.class)
+	public void messageNotWritable(HttpMessageNotWritableException ex) {
+		if (ex.getMessage() != null && ex.getMessage().contains("text/event-stream")) {
+			log.debug("Suppressed JSON error on event-stream: {}", ex.getMessage());
+			return;
+		}
+		log.warn("HTTP response not writable: {}", ex.getMessage());
+	}
 
 	@ExceptionHandler(ResponseStatusException.class)
 	public void handleResponseStatus(
@@ -163,16 +177,4 @@ public class GlobalExceptionHandler {
 				.replace("\n", "\\n");
 	}
 
-	/** Legacy helper for code that still returns {@link ResponseEntity}. */
-	static ResponseEntity<ErrorResponse> jsonError(
-			HttpStatus status, String message, WebRequest request, String errorTitle) {
-		return ResponseEntity.status(status)
-				.contentType(MediaType.APPLICATION_JSON)
-				.body(new ErrorResponse(
-						status.value(),
-						errorTitle,
-						message,
-						request.getDescription(false),
-						Instant.now()));
-	}
 }

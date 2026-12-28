@@ -22,6 +22,7 @@ import com.hs.research.app.service.ResearchExecutionService;
 import com.hs.research.app.service.ResearchRunRegistry;
 import com.hs.research.app.stream.ResearchRunStreamHub;
 import com.hs.research.common.dto.ResearchRequest;
+import com.hs.research.common.dto.ResearchRunOptions;
 import com.hs.research.common.dto.ResearchResponse;
 import com.hs.research.common.dto.ResearchRunAccepted;
 import com.hs.research.common.dto.ResearchRunStatus;
@@ -66,7 +67,7 @@ public class ResearchController {
 	public ResponseEntity<ResearchResponse> research(@Valid @RequestBody ResearchRequest request) {
 		log.info("research sync question='{}'", PipelineLog.clip(request.question(), 100));
 		ResearchResponse body = researchExecutionService.execute(
-				request.question(), request.skipCache(), null, null);
+				ResearchRunOptions.of(request.question(), request.skipCache()));
 		return ResponseEntity.ok(body);
 	}
 
@@ -79,7 +80,8 @@ public class ResearchController {
 			try {
 				String graphThread = GraphThreadIds.researchRun(runId);
 				ResearchResponse response = researchExecutionService.execute(
-						request.question(), request.skipCache(), null, null, runId, graphThread, false);
+						ResearchRunOptions.withGraph(
+								request.question(), request.skipCache(), runId, graphThread, false));
 				if ("AWAITING_APPROVAL".equals(response.status())) {
 					runRegistry.completeAwaitingApproval(runId, response);
 				} else {
@@ -138,7 +140,7 @@ public class ResearchController {
 
 		String effectiveQuestion = resolveQuestion(question, filename);
 		ResearchResponse body = researchExecutionService.execute(
-				effectiveQuestion, skipCache, filename, chunks);
+				ResearchRunOptions.withUpload(effectiveQuestion, skipCache, filename, chunks));
 		return ResponseEntity.ok(body);
 	}
 

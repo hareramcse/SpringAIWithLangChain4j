@@ -31,13 +31,8 @@ const GRAPH_NODE_PHASE = {
   human_approval: "HUMAN_APPROVAL",
 };
 
-const GRAPH_NODE_LABELS = {
-  researcher: "Researcher · retrieving knowledge",
-  corrective_rag: "Corrective RAG · re-retrieving knowledge",
-  writer: "Writer · drafting report",
-  reviewer: "Reviewer · scoring report",
-  reviser: "Reviser · rewriting draft",
-  human_approval: "Human approval gate",
+/** Graph nodes with no entry in GRAPH_NODE_PHASE. */
+const GRAPH_NODE_EXTRA_LABELS = {
   finalize_completed: "Finalizing completed report",
   finalize_partial: "Finalizing partial report",
   finish_no_data: "No grounded data — stopping",
@@ -175,7 +170,9 @@ function activityLabelForPhase(phase, phaseLabel) {
 }
 
 function activityLabelForGraphNode(graphNode) {
-  return GRAPH_NODE_LABELS[graphNode] || `Graph node · ${graphNode}`;
+  const phase = GRAPH_NODE_PHASE[graphNode];
+  if (phase) return activityLabelForPhase(phase);
+  return GRAPH_NODE_EXTRA_LABELS[graphNode] || `Graph node · ${graphNode}`;
 }
 
 function appendActivity(message, dedupeKey) {
@@ -949,6 +946,15 @@ function openRunEvents(runId) {
   };
 }
 
+/** SSE + status polling used by Research flow and Workflow panels. */
+async function startRunPolling(runId, { stopPolling, onComplete, onlyIfActive, onPollError }) {
+  const opts = { stopPolling, onComplete, onlyIfActive };
+  await pollRun(runId, opts);
+  return setInterval(() => {
+    pollRun(runId, opts).catch(onPollError);
+  }, 600);
+}
+
 function stopPolling() {
   if (wizard.pollTimer) {
     clearInterval(wizard.pollTimer);
@@ -1235,16 +1241,16 @@ function bindFlow() {
       wizard.activeRunId = runId;
       beginRunUi(runId, "Guardrails…");
       openRunEvents(runId);
-      await pollRun(runId, { stopPolling, onComplete: onResearchDone, onlyIfActive: true });
-      wizard.pollTimer = setInterval(() => pollRun(runId, {
+      wizard.pollTimer = await startRunPolling(runId, {
         stopPolling,
         onComplete: onResearchDone,
         onlyIfActive: true,
-      }).catch((e) => {
-        stopPolling();
-        btn.disabled = false;
-        toast(e.message, true);
-      }), 600);
+        onPollError: (e) => {
+          stopPolling();
+          btn.disabled = false;
+          toast(e.message, true);
+        },
+      });
     } catch (e) {
       btn.disabled = false;
       document.getElementById("runBanner").hidden = true;
@@ -1408,17 +1414,17 @@ function bindWorkflow() {
       }
     };
 
-    await pollRun(runId, { stopPolling: stopWfPolling, onComplete: onDone, onlyIfActive: true });
-    wfWizard.pollTimer = setInterval(() => pollRun(runId, {
+    wfWizard.pollTimer = await startRunPolling(runId, {
       stopPolling: stopWfPolling,
       onComplete: onDone,
       onlyIfActive: true,
-    }).catch((e) => {
-      stopWfPolling();
-      document.getElementById("wfStartBtn").disabled = false;
-      document.getElementById("wfResumeBtn").disabled = false;
-      toast(e.message, true);
-    }), 600);
+      onPollError: (e) => {
+        stopWfPolling();
+        document.getElementById("wfStartBtn").disabled = false;
+        document.getElementById("wfResumeBtn").disabled = false;
+        toast(e.message, true);
+      },
+    });
   }
 
   document.getElementById("wfStartBtn").onclick = async () => {

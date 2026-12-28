@@ -129,6 +129,20 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 	}
 
 	@Override
+	public List<TextSegment> retrieveCorrective(String retrievalQuery, String originalQuestion) {
+		Map<String, TextSegment> deduped = new LinkedHashMap<>();
+		for (TextSegment segment : retrieve(retrievalQuery)) {
+			deduped.putIfAbsent(segment.text(), segment);
+		}
+		if (!retrievalQuery.equals(originalQuestion)) {
+			for (TextSegment segment : retrieve(originalQuestion)) {
+				deduped.putIfAbsent(segment.text(), segment);
+			}
+		}
+		return new ArrayList<>(deduped.values());
+	}
+
+	@Override
 	public String formatAsContext(List<TextSegment> segments) {
 		return segments.stream()
 				.map(s -> {

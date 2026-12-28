@@ -14,9 +14,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hs.research.agents.graph.GraphThreadIds;
 import com.hs.research.common.dto.ResearchResponse;
+import com.hs.research.common.dto.ResearchRunOptions;
 import com.hs.research.common.dto.WorkflowRunAccepted;
 import com.hs.research.common.exception.WorkflowNotResumableException;
 import com.hs.research.workflow.workflow.WorkflowAuditEntry;
+import com.hs.research.workflow.workflow.WorkflowAuditRepository;
 import com.hs.research.workflow.workflow.WorkflowExecution;
 import com.hs.research.workflow.workflow.WorkflowState;
 import com.hs.research.workflow.workflow.WorkflowStateMachine;
@@ -36,7 +38,7 @@ public class WorkflowApplicationService {
 	private final ResearchExecutionService researchExecutionService;
 	private final ResearchRunRegistry runRegistry;
 	private final Executor researchRunExecutor;
-	private final com.hs.research.workflow.service.ResumableWorkflowService resumableWorkflowService;
+	private final WorkflowAuditRepository auditRepository;
 
 	private final ConcurrentHashMap<Long, String> activeRunByWorkflow = new ConcurrentHashMap<>();
 	private final WorkflowRunContext workflowRunContext;
@@ -48,13 +50,13 @@ public class WorkflowApplicationService {
 			ResearchRunRegistry runRegistry,
 			WorkflowRunContext workflowRunContext,
 			@Qualifier("researchRunExecutor") Executor researchRunExecutor,
-			com.hs.research.workflow.service.ResumableWorkflowService resumableWorkflowService) {
+			WorkflowAuditRepository auditRepository) {
 		this.stateMachine = stateMachine;
 		this.researchExecutionService = researchExecutionService;
 		this.runRegistry = runRegistry;
 		this.workflowRunContext = workflowRunContext;
 		this.researchRunExecutor = researchRunExecutor;
-		this.resumableWorkflowService = resumableWorkflowService;
+		this.auditRepository = auditRepository;
 	}
 
 	@EventListener(ContextClosedEvent.class)
@@ -90,7 +92,7 @@ public class WorkflowApplicationService {
 	}
 
 	public java.util.List<WorkflowAuditEntry> getAudit(long workflowId) {
-		return resumableWorkflowService.getAuditTrail(workflowId);
+		return auditRepository.findByWorkflowIdOrderByTimestampAsc(workflowId);
 	}
 
 	public WorkflowRunAccepted resumeAsync(long workflowId) {
@@ -130,7 +132,7 @@ public class WorkflowApplicationService {
 			long start = System.currentTimeMillis();
 			String graphThread = GraphThreadIds.workflow(workflowId);
 			ResearchResponse response = researchExecutionService.execute(
-					question, skipCache, null, null, runId, graphThread, resumeGraph);
+					ResearchRunOptions.withGraph(question, skipCache, runId, graphThread, resumeGraph));
 			long duration = System.currentTimeMillis() - start;
 
 			if (applicationShuttingDown.get()) {

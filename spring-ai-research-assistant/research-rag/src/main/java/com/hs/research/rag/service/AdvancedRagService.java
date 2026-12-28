@@ -14,5 +14,8 @@ public interface AdvancedRagService {
 
 	List<TextSegment> retrieveWithoutCompression(String query);
 
+	/** Corrective RAG: reformulated query plus original question, deduped. */
+	List<TextSegment> retrieveCorrective(String retrievalQuery, String originalQuestion);
+
 	String formatAsContext(List<TextSegment> segments);
 }

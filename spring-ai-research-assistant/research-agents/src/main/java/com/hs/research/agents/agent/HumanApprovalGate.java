@@ -94,6 +94,7 @@ public class HumanApprovalGate {
 			} else {
 				store.update(approval);
 			}
+			return;
 		}
 		memory.put(approval.pipelineId(), approval);
 	}
