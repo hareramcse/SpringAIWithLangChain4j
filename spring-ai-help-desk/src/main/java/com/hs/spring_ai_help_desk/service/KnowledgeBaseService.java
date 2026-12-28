@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.Resource;
@@ -28,13 +29,13 @@ import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-@Slf4j
 @Service
-@RequiredArgsConstructor
 public class KnowledgeBaseService {
+
+	private static final Logger log = LoggerFactory.getLogger(KnowledgeBaseService.class);
 
 	private final EmbeddingStore<TextSegment> embeddingStore;
 	private final EmbeddingModel embeddingModel;
@@ -42,7 +43,17 @@ public class KnowledgeBaseService {
 
 	private final DocumentSplitter splitter = DocumentSplitters.recursive(500, 50);
 
+	public KnowledgeBaseService(
+			EmbeddingStore<TextSegment> embeddingStore,
+			EmbeddingModel embeddingModel,
+			ContentRetriever contentRetriever) {
+		this.embeddingStore = embeddingStore;
+		this.embeddingModel = embeddingModel;
+		this.contentRetriever = contentRetriever;
+	}
+
 	@EventListener(ApplicationReadyEvent.class)
+	@ConditionalOnProperty(name = "app.helpdesk.load-knowledge-on-startup", havingValue = "true", matchIfMissing = true)
 	public void loadDefaultKnowledgeBase() {
 		if (hasExistingData()) {
 			log.info("Knowledge base already contains data, skipping initial load.");
@@ -114,10 +125,10 @@ public class KnowledgeBaseService {
 	}
 
 	private void embedAndStore(List<TextSegment> segments) {
-		List<Embedding> embeddings = new ArrayList<>();
-		for (TextSegment segment : segments) {
-			embeddings.add(embeddingModel.embed(segment).content());
+		if (segments.isEmpty()) {
+			return;
 		}
+		var embeddings = embeddingModel.embedAll(segments).content();
 		embeddingStore.addAll(embeddings, segments);
 	}
 

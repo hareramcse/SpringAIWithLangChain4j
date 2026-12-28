@@ -6,6 +6,8 @@ import java.util.List;
 
 import javax.sql.DataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import dev.langchain4j.data.message.ChatMessage;
@@ -13,10 +15,9 @@ import dev.langchain4j.data.message.ChatMessageDeserializer;
 import dev.langchain4j.data.message.ChatMessageSerializer;
 import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 
-import lombok.extern.slf4j.Slf4j;
-
-@Slf4j
 public class JdbcChatMemoryStore implements ChatMemoryStore {
+
+	private static final Logger log = LoggerFactory.getLogger(JdbcChatMemoryStore.class);
 
 	private final JdbcTemplate jdbcTemplate;
 
@@ -47,7 +48,8 @@ public class JdbcChatMemoryStore implements ChatMemoryStore {
 			if (!results.isEmpty() && results.getFirst() != null) {
 				messages = ChatMessageDeserializer.messagesFromJson(results.getFirst());
 			}
-		} catch (Exception e) {
+		}
+		catch (Exception e) {
 			log.warn("Failed to retrieve messages for memoryId {}: {}", memoryId, e.getMessage());
 		}
 		return messages;
@@ -65,7 +67,8 @@ public class JdbcChatMemoryStore implements ChatMemoryStore {
 						"INSERT INTO chat_memory (memory_id, messages) VALUES (?, ?)",
 						memoryId.toString(), json);
 			}
-		} catch (Exception e) {
+		}
+		catch (Exception e) {
 			log.error("Failed to update messages for memoryId {}: {}", memoryId, e.getMessage());
 		}
 	}
@@ -79,14 +82,6 @@ public class JdbcChatMemoryStore implements ChatMemoryStore {
 		return jdbcTemplate.query(
 				"SELECT memory_id FROM chat_memory ORDER BY memory_id",
 				(ResultSet rs, int rowNum) -> rs.getString("memory_id"));
-	}
-
-	public String getRawMessages(String memoryId) {
-		List<String> results = jdbcTemplate.query(
-				"SELECT messages FROM chat_memory WHERE memory_id = ?",
-				(ResultSet rs, int rowNum) -> rs.getString("messages"),
-				memoryId);
-		return results.isEmpty() ? null : results.getFirst();
 	}
 
 }

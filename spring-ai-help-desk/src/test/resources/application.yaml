@@ -1,0 +1,23 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:spring_ai_help_desk;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: test-api-key
+    streaming-chat-model:
+      api-key: test-api-key
+    embedding-model:
+      api-key: test-api-key
+      dimensions: 512
+
+app:
+  helpdesk:
+    load-knowledge-on-startup: false

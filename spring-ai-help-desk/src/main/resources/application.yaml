@@ -37,6 +37,8 @@ langchain4j:
       dimensions: 512
 
 app:
+  helpdesk:
+    load-knowledge-on-startup: true
   pgvector:
     host: ${DB_HOST:localhost}
     port: ${DB_PORT:5432}

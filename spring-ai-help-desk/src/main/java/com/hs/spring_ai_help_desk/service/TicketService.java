@@ -12,13 +12,15 @@ import com.hs.spring_ai_help_desk.entity.Ticket;
 import com.hs.spring_ai_help_desk.repository.TicketRepository;
 
 import jakarta.transaction.Transactional;
-import lombok.RequiredArgsConstructor;
 
 @Service
-@RequiredArgsConstructor
 public class TicketService {
 
 	private final TicketRepository ticketRepository;
+
+	public TicketService(TicketRepository ticketRepository) {
+		this.ticketRepository = ticketRepository;
+	}
 
 	@Transactional
 	public Ticket createTicket(Ticket ticket) {

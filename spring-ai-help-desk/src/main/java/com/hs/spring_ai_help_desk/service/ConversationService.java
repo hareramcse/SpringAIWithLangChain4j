@@ -7,13 +7,15 @@ import org.springframework.stereotype.Service;
 import com.hs.spring_ai_help_desk.config.JdbcChatMemoryStore;
 
 import dev.langchain4j.data.message.ChatMessage;
-import lombok.RequiredArgsConstructor;
 
 @Service
-@RequiredArgsConstructor
 public class ConversationService {
 
 	private final JdbcChatMemoryStore chatMemoryStore;
+
+	public ConversationService(JdbcChatMemoryStore chatMemoryStore) {
+		this.chatMemoryStore = chatMemoryStore;
+	}
 
 	public List<String> getAllConversationIds() {
 		return chatMemoryStore.getAllConversationIds();

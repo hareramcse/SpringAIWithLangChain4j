@@ -3,6 +3,7 @@ package com.hs.spring_ai_help_desk.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
@@ -12,10 +13,11 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.pgvector.PgVectorEmbeddingStore;
 
 @Configuration
+@Profile("!test")
 public class RagConfig {
 
 	@Bean
-	public EmbeddingStore<TextSegment> embeddingStore(
+	EmbeddingStore<TextSegment> embeddingStore(
 			@Value("${app.pgvector.host}") String host,
 			@Value("${app.pgvector.port}") int port,
 			@Value("${app.pgvector.database}") String database,
@@ -36,9 +38,7 @@ public class RagConfig {
 	}
 
 	@Bean
-	public ContentRetriever contentRetriever(
-			EmbeddingStore<TextSegment> embeddingStore,
-			EmbeddingModel embeddingModel) {
+	ContentRetriever contentRetriever(EmbeddingStore<TextSegment> embeddingStore, EmbeddingModel embeddingModel) {
 		return EmbeddingStoreContentRetriever.builder()
 				.embeddingStore(embeddingStore)
 				.embeddingModel(embeddingModel)

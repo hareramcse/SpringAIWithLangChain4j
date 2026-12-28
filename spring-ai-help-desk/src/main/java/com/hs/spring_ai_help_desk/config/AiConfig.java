@@ -2,21 +2,22 @@ package com.hs.spring_ai_help_desk.config;
 
 import javax.sql.DataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import dev.langchain4j.memory.chat.ChatMemoryProvider;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 
-import lombok.extern.slf4j.Slf4j;
-
-@Slf4j
 @Configuration
 public class AiConfig {
 
+	private static final Logger log = LoggerFactory.getLogger(AiConfig.class);
+
 	@Bean
-	public ChatMemoryProvider chatMemoryProvider(JdbcChatMemoryStore chatMemoryStore) {
-		log.info("ChatMemoryStore bean created. {}", chatMemoryStore.getClass().getName());
+	ChatMemoryProvider chatMemoryProvider(JdbcChatMemoryStore chatMemoryStore) {
+		log.info("ChatMemoryStore bean created: {}", chatMemoryStore.getClass().getName());
 		return memoryId -> MessageWindowChatMemory.builder()
 				.id(memoryId)
 				.maxMessages(15)
@@ -25,7 +26,7 @@ public class AiConfig {
 	}
 
 	@Bean
-	public JdbcChatMemoryStore chatMemoryStore(DataSource dataSource) {
+	JdbcChatMemoryStore chatMemoryStore(DataSource dataSource) {
 		return new JdbcChatMemoryStore(dataSource);
 	}
 
