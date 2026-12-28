@@ -1,0 +1,6 @@
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: test-api-key
+    streaming-chat-model:
+      api-key: test-api-key
