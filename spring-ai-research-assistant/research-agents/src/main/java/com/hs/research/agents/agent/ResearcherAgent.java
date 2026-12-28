@@ -13,6 +13,9 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
+import com.hs.research.agents.tools.ChunkEvidenceUtil;
+import com.hs.research.agents.tools.SubQuestionResearchTool;
+import com.hs.research.agents.tools.SubQuestionResearchTool.GatheredEvidence;
 import com.hs.research.rag.service.AdvancedRagService;
 
 import dev.langchain4j.data.segment.TextSegment;
@@ -26,16 +29,19 @@ public class ResearcherAgent {
 
 	private final ChatModel powerfulModel;
 	private final AdvancedRagService ragService;
+	private final SubQuestionResearchTool subQuestionResearchTool;
 	private final boolean strictKnowledgeBaseOnly;
 	private final String systemPrompt;
 
 	public ResearcherAgent(
 			@Qualifier("powerfulModel") ChatModel powerfulModel,
 			AdvancedRagService ragService,
+			SubQuestionResearchTool subQuestionResearchTool,
 			@Value("${app.rag.strict-knowledge-base-only}") boolean strictKnowledgeBaseOnly,
 			@Value("classpath:prompts/researcher-system.txt") Resource systemPromptResource) throws Exception {
 		this.powerfulModel = powerfulModel;
 		this.ragService = ragService;
+		this.subQuestionResearchTool = subQuestionResearchTool;
 		this.strictKnowledgeBaseOnly = strictKnowledgeBaseOnly;
 		this.systemPrompt = new String(systemPromptResource.getContentAsByteArray());
 	}
@@ -59,6 +65,10 @@ public class ResearcherAgent {
 	public ResearchResult researchWithRetrievalQuery(String originalQuestion, String retrievalQuery) {
 		log.info("Researcher Agent: retrieval query='{}' (question='{}')", retrievalQuery, originalQuestion);
 
+		if (retrievalQuery.equals(originalQuestion)) {
+			return researchWithSubQuestionTool(originalQuestion);
+		}
+
 		List<TextSegment> retrievedSegments = mergeRetrieval(retrievalQuery, originalQuestion);
 
 		if (retrievedSegments.isEmpty()) {
@@ -67,7 +77,8 @@ public class ResearcherAgent {
 					"No relevant information found in the knowledge base for this question.");
 		}
 
-		String context = ragService.formatAsContext(retrievedSegments);
+		String context = formatMarkedContext(retrievedSegments);
+		List<String> chunkIds = retrievedSegments.stream().map(ChunkEvidenceUtil::chunkId).distinct().toList();
 		String promptHead = strictKnowledgeBaseOnly
 				? systemPrompt + "\n\n" + KnowledgeBaseGrounding.STRICT_RESEARCHER_ADDENDUM
 				: systemPrompt;
@@ -99,7 +110,55 @@ public class ResearcherAgent {
 				.distinct()
 				.collect(Collectors.toList());
 
-		return new ResearchResult(researchBrief, sources, determineConfidence(retrievedSegments), context);
+		return new ResearchResult(
+				researchBrief, sources, determineConfidence(retrievedSegments), context, chunkIds, List.of());
+	}
+
+	private ResearchResult researchWithSubQuestionTool(String originalQuestion) {
+		log.info("Researcher Agent: tool answer_subquestion for '{}'", originalQuestion);
+		GatheredEvidence gathered = subQuestionResearchTool.gather(originalQuestion, ragService);
+		if (gathered.allAbstain()) {
+			return insufficientResult("No relevant information found in the knowledge base for this question.");
+		}
+		List<String> abstained = gathered.answers().stream()
+				.filter(SubQuestionResearchTool.SubQuestionAnswer::abstain)
+				.map(SubQuestionResearchTool.SubQuestionAnswer::subQuestion)
+				.toList();
+
+		String promptHead = strictKnowledgeBaseOnly
+				? systemPrompt + "\n\n" + KnowledgeBaseGrounding.STRICT_RESEARCHER_ADDENDUM
+				: systemPrompt;
+		String fullPrompt = """
+				%s
+
+				## Sub-question evidence (from tool: answer_subquestion)
+				%s
+
+				## User Question
+				%s
+
+				Synthesize a single research brief. Note any ABSTAIN sub-questions in a short Limitations line.""".formatted(
+				promptHead, gathered.combinedMarkedContext(), originalQuestion);
+
+		String researchBrief = powerfulModel.chat(fullPrompt);
+		if (strictKnowledgeBaseOnly && KnowledgeBaseGrounding.isInsufficient(researchBrief)) {
+			return insufficientResult("No relevant information found in the knowledge base for this question.");
+		}
+		List<String> sources = gathered.answers().stream()
+				.flatMap(a -> a.chunkIds().stream())
+				.distinct()
+				.map(id -> "chunk:" + id)
+				.toList();
+		String confidence = gathered.allChunkIds().size() >= 4 ? "HIGH"
+				: gathered.allChunkIds().size() >= 2 ? "MEDIUM" : "LOW";
+		return new ResearchResult(
+				researchBrief, sources, confidence, gathered.combinedMarkedContext(), gathered.allChunkIds(), abstained);
+	}
+
+	private static String formatMarkedContext(List<TextSegment> retrievedSegments) {
+		return retrievedSegments.stream()
+				.map(ChunkEvidenceUtil::markSegment)
+				.collect(Collectors.joining("\n\n---\n\n"));
 	}
 
 	private String extractiveBriefFromContext(String context, String question) {
@@ -142,7 +201,7 @@ public class ResearcherAgent {
 	}
 
 	private static ResearchResult insufficientResult(String message) {
-		return new ResearchResult(message, List.of(), "NONE", null);
+		return new ResearchResult(message, List.of(), "NONE", null, List.of(), List.of());
 	}
 
 	// ── Private helpers ─────────────────────────────────────────────────────────
@@ -167,6 +226,8 @@ public class ResearcherAgent {
 			String brief,
 			List<String> sources,
 			String confidence,
-			String knowledgeBaseContext
+			String knowledgeBaseContext,
+			List<String> chunkIds,
+			List<String> abstainedSubQuestions
 	) {}
 }

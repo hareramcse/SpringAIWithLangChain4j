@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.hs.research.agents.graph.GraphThreadIds;
 import com.hs.research.agents.service.DocumentIngestionService;
 import com.hs.research.app.service.ResearchExecutionService;
 import com.hs.research.app.service.ResearchRunRegistry;
@@ -74,8 +75,9 @@ public class ResearchController {
 		String runId = runRegistry.create();
 		researchRunExecutor.execute(() -> {
 			try {
+				String graphThread = GraphThreadIds.researchRun(runId);
 				ResearchResponse response = researchExecutionService.execute(
-						request.question(), request.skipCache(), null, null, runId);
+						request.question(), request.skipCache(), null, null, runId, graphThread, false);
 				if ("AWAITING_APPROVAL".equals(response.status())) {
 					runRegistry.completeAwaitingApproval(runId, response);
 				} else {

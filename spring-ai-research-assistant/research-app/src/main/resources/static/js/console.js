@@ -534,6 +534,12 @@ async function submitHitlDecision(pipelineId, approved, extraSummaryLines = [], 
   } finally {
     if (hitlPollTimer) clearInterval(hitlPollTimer);
   }
+  if (res.error && !res.pipelineStatus) {
+    setHitlBusy(false);
+    cockpitLifecycle = "terminal";
+    toast(res.error, true);
+    throw new Error(res.error);
+  }
   const approvalStatus = res.approval?.status;
   const pipelineStatus = res.pipelineStatus
     || (approvalStatus === "APPROVED" ? "COMPLETED" : approvalStatus === "REJECTED" ? "PARTIAL" : null)

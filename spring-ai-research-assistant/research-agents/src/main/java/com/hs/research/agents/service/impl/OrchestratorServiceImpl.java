@@ -177,7 +177,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 				long duration = System.currentTimeMillis() - startTime;
 				log.info("Human rejection loop — paused again for approval after revision");
 				return handleHumanApprovalInterrupt(
-						interrupt.state(), pending.graphThreadId(), null, duration);
+						interrupt.state(), pending.graphThreadId(), runId, duration);
 			}
 			ResearchPipelineState finalState = requireState(graphResult);
 			long duration = System.currentTimeMillis() - startTime;

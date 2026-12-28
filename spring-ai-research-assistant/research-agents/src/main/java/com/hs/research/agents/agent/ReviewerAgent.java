@@ -5,6 +5,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
+import com.hs.research.agents.tools.GroundingAuditTool;
+import com.hs.research.agents.tools.GroundingAuditTool.AuditResult;
+
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 
@@ -14,12 +17,15 @@ import lombok.extern.slf4j.Slf4j;
 public class ReviewerAgent {
 
 	private final ChatModel powerfulModel;
+	private final GroundingAuditTool groundingAuditTool;
 	private final String systemPrompt;
 
 	public ReviewerAgent(
 			@Qualifier("powerfulModel") ChatModel powerfulModel,
+			GroundingAuditTool groundingAuditTool,
 			@Value("classpath:prompts/reviewer-system.txt") Resource systemPromptResource) throws Exception {
 		this.powerfulModel = powerfulModel;
+		this.groundingAuditTool = groundingAuditTool;
 		this.systemPrompt = new String(systemPromptResource.getContentAsByteArray());
 	}
 
@@ -33,8 +39,13 @@ public class ReviewerAgent {
 	 * @param report            the Writer's report to evaluate
 	 * @return verdict (PASS / NEEDS_REVISION / FAIL) with overall score
 	 */
-	public ReviewResult review(String originalQuestion, String researchFindings, String report) {
+	public ReviewResult review(String originalQuestion, String researchFindings, String report, String knowledgeBaseContext) {
 		log.info("Reviewer Agent: reviewing report for question '{}'", originalQuestion);
+
+		AuditResult audit = groundingAuditTool.audit(report, knowledgeBaseContext);
+		if (audit.unsupportedCount() > 0) {
+			log.warn("grounding_audit: {} unsupported sentences of {}", audit.unsupportedCount(), audit.checkedSentences());
+		}
 
 		String fullPrompt = """
 				%s
@@ -50,9 +61,27 @@ public class ReviewerAgent {
 
 		String reviewJson = powerfulModel.chat(fullPrompt);
 		String cleaned = stripMarkdownFences(reviewJson);
+		cleaned = attachGroundingAudit(cleaned, audit.jsonFragment());
 		log.info("Reviewer Agent: review complete");
 
-		return new ReviewResult(cleaned, extractVerdict(cleaned), extractOverallScore(cleaned));
+		String verdict = extractVerdict(cleaned);
+		double score = extractOverallScore(cleaned);
+		if (audit.unsupportedCount() >= 2 && "PASS".equals(verdict)) {
+			verdict = "NEEDS_REVISION";
+			score = Math.min(score, 5.0);
+		}
+		return new ReviewResult(cleaned, verdict, score);
+	}
+
+	private static String attachGroundingAudit(String reviewJson, String auditFragment) {
+		if (reviewJson == null || reviewJson.isBlank()) {
+			return "{" + auditFragment.replaceFirst("^,", "") + "}";
+		}
+		String trimmed = reviewJson.trim();
+		if (trimmed.endsWith("}")) {
+			return trimmed.substring(0, trimmed.length() - 1) + auditFragment + "}";
+		}
+		return trimmed + auditFragment;
 	}
 
 	// ── Private helpers ─────────────────────────────────────────────────────────

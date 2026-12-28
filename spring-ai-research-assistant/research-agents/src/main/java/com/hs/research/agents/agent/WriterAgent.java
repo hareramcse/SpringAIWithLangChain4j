@@ -5,7 +5,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
+import com.hs.research.agents.tools.ClaimSlotFillTool;
+import com.hs.research.agents.tools.ClaimSlotFillTool.FilledSlots;
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 
@@ -15,14 +19,17 @@ import lombok.extern.slf4j.Slf4j;
 public class WriterAgent {
 
 	private final ChatModel powerfulModel;
+	private final ClaimSlotFillTool claimSlotFillTool;
 	private final boolean strictKnowledgeBaseOnly;
 	private final String systemPrompt;
 
 	public WriterAgent(
 			@Qualifier("powerfulModel") ChatModel powerfulModel,
+			ClaimSlotFillTool claimSlotFillTool,
 			@Value("${app.rag.strict-knowledge-base-only}") boolean strictKnowledgeBaseOnly,
 			@Value("classpath:prompts/writer-system.txt") Resource systemPromptResource) throws Exception {
 		this.powerfulModel = powerfulModel;
+		this.claimSlotFillTool = claimSlotFillTool;
 		this.strictKnowledgeBaseOnly = strictKnowledgeBaseOnly;
 		this.systemPrompt = new String(systemPromptResource.getContentAsByteArray());
 	}
@@ -35,10 +42,16 @@ public class WriterAgent {
 	 * @param researchBrief the synthesized research findings
 	 * @return a JSON report string (markdown fences stripped)
 	 */
-	public String writeReport(String researchBrief, String knowledgeBaseContext) {
+	public String writeReport(
+			String researchBrief,
+			String knowledgeBaseContext,
+			List<String> chunkIds,
+			List<String> abstainedSubQuestions) {
 		log.info("Writer Agent: generating report from research brief ({} chars)", researchBrief.length());
 
-		String fullPrompt = buildReportPrompt(researchBrief, knowledgeBaseContext);
+		FilledSlots slots = claimSlotFillTool.fillSlots(chunkIds, knowledgeBaseContext, abstainedSubQuestions);
+		String slotBlock = claimSlotFillTool.formatForWriter(slots);
+		String fullPrompt = buildReportPrompt(researchBrief, knowledgeBaseContext) + "\n\n" + slotBlock;
 
 		String report = powerfulModel.chat(fullPrompt);
 		log.info("Writer Agent: report generated ({} chars)", report.length());

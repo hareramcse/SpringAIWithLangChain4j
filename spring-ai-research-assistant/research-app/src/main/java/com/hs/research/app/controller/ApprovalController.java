@@ -3,6 +3,7 @@ package com.hs.research.app.controller;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -58,9 +59,20 @@ public class ApprovalController {
 		if (!StringUtils.hasText(pending.graphThreadId())) {
 			PendingApproval decided = approvalGate.decide(
 					pipelineId, request.approved(), request.feedback());
-			return ResponseEntity.ok(Map.of("approval", decided));
+			return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+					"error",
+					"No LangGraph checkpoint for this approval — start the question via POST /api/research/runs "
+							+ "(or workflow mode) so reject can run corrective RAG.",
+					"approval",
+					decided));
 		}
 		String runId = orchestratorService.resolveRunIdForGraphThread(pending.graphThreadId()).orElse(null);
+		if (runId != null) {
+			runRegistry.markInProgress(runId, "HITL_RESUME");
+			if (!request.approved()) {
+				runRegistry.markInProgress(runId, "RAG_CORRECT");
+			}
+		}
 		OrchestratorResult pipelineResult = orchestratorService.resumeHumanApproval(
 				pipelineId, request.approved(), request.feedback());
 		PendingApproval decided = approvalGate.getStatus(pipelineId);

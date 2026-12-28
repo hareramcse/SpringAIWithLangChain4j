@@ -9,4 +9,9 @@ public final class GraphThreadIds {
 	public static String workflow(long workflowId) {
 		return "workflow-" + workflowId;
 	}
+
+	/** Async {@code POST /api/research/runs} — enables HITL resume (reject → corrective RAG). */
+	public static String researchRun(String runId) {
+		return "run-" + runId;
+	}
 }

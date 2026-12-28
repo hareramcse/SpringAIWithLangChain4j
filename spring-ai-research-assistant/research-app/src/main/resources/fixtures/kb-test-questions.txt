@@ -1,0 +1,34 @@
+Suggested questions after ingesting aurora-research-platform-kb.txt
+(use skipCache: true in the console after upload)
+
+--- Happy path / sub-questions (Researcher answer_subquestion) ---
+What is the Aurora multi-agent pipeline order, how does hybrid retrieval work, and when does HITL interrupt a run?
+
+--- Writer slots + chunk grounding ---
+Summarize Aurora's guardrails, retrieval defaults, and what the Writer must put in Limitations.
+
+--- Reviewer grounding_audit ---
+Does Aurora enforce knowledge-base-only answers, and what happens when the Reviewer finds unsupported sentences?
+
+--- Partial coverage / abstain (Limitations should mention gaps) ---
+Describe Aurora architecture, security guardrails, and the official per-seat price for enterprise customers.
+
+--- NO_DATA / strict KB (expect little or no answer) ---
+What was Aurora's Q3 2029 revenue and who is the CEO of Contoso Dynamics?
+
+--- Corrective RAG / revision (broad or vague first pass) ---
+Tell me everything important about Aurora quality and loops.
+
+--- Workflow + SSE (same questions via POST /api/workflow/runs) ---
+How do checkpoints and human approval interact in workflow mode?
+
+--- Post-upload cache bust ---
+Re-run the first question with skipCache enabled after ingest.
+
+Ingest (PowerShell example):
+
+curl.exe -X POST "http://localhost:8080/api/documents/upload" ^
+  -F "file=@research-app/src/main/resources/fixtures/aurora-research-platform-kb.txt" ^
+  -F "category=fixture"
+
+Or upload the same file from the operator console Documents area if exposed in UI.

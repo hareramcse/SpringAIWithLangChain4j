@@ -25,7 +25,7 @@ public class ResearchRunStreamHub implements RunEventPublisher {
 	private static final long SSE_TIMEOUT_MS = 30 * 60 * 1000L;
 	private static final int MAX_BUFFERED_EVENTS = 64;
 
-	private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
+	private static final ObjectMapper JSON = new ObjectMapper();
 
 	private final Map<String, CopyOnWriteArrayList<SseEmitter>> subscribers = new ConcurrentHashMap<>();
 	private final Map<String, Deque<RunStreamEvent>> eventBuffer = new ConcurrentHashMap<>();

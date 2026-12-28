@@ -207,6 +207,8 @@ public class ResearchPipelineGraphFactory {
 		updates.put(ResearchPipelineState.RESEARCHER_CONFIDENCE, research.confidence());
 		updates.put(ResearchPipelineState.SOURCES, research.sources());
 		updates.put(ResearchPipelineState.KB_CONTEXT, research.knowledgeBaseContext());
+		updates.put(ResearchPipelineState.CHUNK_IDS, research.chunkIds());
+		updates.put(ResearchPipelineState.ABSTAINED_SUB_QUESTIONS, research.abstainedSubQuestions());
 		updates.put(ResearchPipelineState.TOTAL_AGENT_CALLS, state.totalAgentCalls() + 1);
 		return updates;
 	}
@@ -214,7 +216,11 @@ public class ResearchPipelineGraphFactory {
 	private Map<String, Object> writerNode(ResearchPipelineState state) {
 		emitPhase(state, "WRITER");
 		log.info("LangGraph node '{}'", NODE_WRITER);
-		String report = writerAgent.writeReport(state.researchBrief(), state.kbContext());
+		String report = writerAgent.writeReport(
+				state.researchBrief(),
+				state.kbContext(),
+				state.chunkIds(),
+				state.abstainedSubQuestions());
 		return Map.of(
 				ResearchPipelineState.REPORT, report,
 				ResearchPipelineState.TOTAL_AGENT_CALLS, state.totalAgentCalls() + 1);
@@ -224,7 +230,7 @@ public class ResearchPipelineGraphFactory {
 		emitPhase(state, "REVIEWER");
 		log.info("LangGraph node '{}' (revision cycles: {})", NODE_REVIEWER, state.revisionCycles());
 		ReviewResult review = reviewerAgent.review(
-				state.question(), state.researchBrief(), state.report());
+				state.question(), state.researchBrief(), state.report(), state.kbContext());
 		return Map.of(
 				ResearchPipelineState.REVIEW_JSON, review.reviewJson(),
 				ResearchPipelineState.VERDICT, review.verdict(),

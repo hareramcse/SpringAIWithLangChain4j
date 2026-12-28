@@ -1,0 +1,188 @@
+Aurora Research Platform — Internal Product Guide (Fixture v1.0)
+Source label for retrieval tests: aurora-research-platform-kb.txt
+Last updated: 2026-12-01
+Audience: platform engineers and research operators
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+Aurora Research Platform is an internal system for answering research questions
+using only approved knowledge-base documents. Each user question triggers a
+multi-agent pipeline: a Researcher retrieves evidence, a Writer drafts a
+structured report, and a Reviewer scores grounding and clarity before delivery.
+
+Design goals include strict knowledge-base grounding (no invented facts),
+observable phases for operators, and optional human approval when automation
+confidence is low. Aurora is not a general web search product; it must abstain
+when the corpus has no supporting passages.
+
+Target deployment: single-tenant Postgres with pgvector on port 5433 in local
+development, OpenAI models for chat and embeddings, and a browser console on
+HTTP port 8080.
+
+================================================================================
+2. MULTI-AGENT PIPELINE (LANGGRAPH)
+================================================================================
+
+The default graph executes three primary nodes in order:
+
+  Researcher → Writer → Reviewer
+
+The Researcher uses hybrid retrieval (lexical BM25 plus dense vector search),
+then reranks candidate chunks before synthesis. On the primary pass, the
+Researcher may decompose broad questions into up to three sub-questions. Each
+sub-question is answered only from retrieved chunks; if retrieval returns no
+usable passages, that sub-question is marked ABSTAIN.
+
+The Writer consumes the research brief plus marked chunk evidence. It fills
+report slots: Executive Summary, Key Findings, and Limitations. Claims in Key
+Findings must cite only chunk identifiers present in the marked context.
+
+The Reviewer compares draft report sentences against the same knowledge-base
+context using a lightweight grounding audit. Unsupported sentences are listed
+in the review JSON under grounding_audit. Two or more unsupported sentences
+can force a NEEDS_REVISION verdict even when qualitative scores look acceptable.
+
+Optional loops after the first review:
+
+  • Revision loop (up to 2 cycles): Writer revises text using reviewer JSON.
+  • Corrective RAG: a reformulated retrieval query re-runs Researcher, then
+    Writer re-drafts from refreshed evidence.
+  • Human-in-the-loop (HITL): graph interrupt; operator approves or rejects.
+
+Workflow mode persists checkpoints so a run can resume after HITL or process
+restart when checkpoints are enabled in configuration.
+
+================================================================================
+3. RETRIEVAL AND INDEXING
+================================================================================
+
+Documents enter the index through file upload or ingest-text APIs. Text is split
+into overlapping segments (default approximately 500 characters with 50 overlap).
+Each segment stores metadata: source filename, category, content hash, chunk
+index, and ingestion timestamp.
+
+Hybrid retrieval merges keyword and semantic signals, then applies a minimum
+rerank score. Operators should call index-health after bulk ingestion to verify
+chunk counts and embedding coverage.
+
+Semantic answer cache may return prior results for near-duplicate questions. After
+uploading new documents, runs should set skipCache=true so answers reflect fresh
+chunks.
+
+Strict knowledge-base-only mode (default in production profiles) requires the
+Researcher brief and final report to be justified by retrieved passages. Empty
+retrieval yields status NO_DATA with a clear operator-visible message.
+
+Ingestion skips duplicate files when the content hash already exists in the
+registry, reporting duplicate instead of re-embedding identical text.
+
+================================================================================
+4. SECURITY, GUARDRAILS, AND DATA HANDLING
+================================================================================
+
+Incoming research requests pass input guardrails before the graph starts.
+Guardrails include moderation classification, prompt-injection heuristics, and
+PII detection patterns on the question text.
+
+Outgoing reports pass output guardrails before API response. Sensitive patterns
+in generated text may be blocked or redacted depending on policy configuration.
+
+Administrative cost and trace endpoints require optional API key header when
+enabled. Multi-instance production deployments should replace in-memory human
+approval storage with a shared database implementation.
+
+Uploaded documents are categorized (for example category=upload or category=policy).
+Operators must not ingest secrets, private keys, or unredacted customer exports
+into shared indexes.
+
+================================================================================
+5. HUMAN-IN-THE-LOOP (HITL) AND OPERATOR CONSOLE
+================================================================================
+
+HITL triggers when configured review score falls below a threshold or when
+force-pause is enabled in development. The graph interrupts at the human approval
+node with status AWAITING_APPROVAL and an approval pipeline identifier.
+
+Operators see draft preview, reviewer score line, and approve/reject controls in
+the web console. Approve completes the run as COMPLETED. Reject feeds corrective
+RAG or revision depending on graph routing and remaining correction budgets.
+
+Server-sent events on GET /api/research/runs/{runId}/events stream phase labels
+and node transitions for cockpit activity logs. After HITL resume, clients should
+continue polling or SSE until a terminal status is reached.
+
+================================================================================
+6. EVALUATION AND QUALITY SIGNALS
+================================================================================
+
+Optional Dokimos evaluation can score a finished answer against the question
+using the same knowledge context. Evaluation is exposed on a dedicated REST path
+and is separate from the mandatory Reviewer JSON inside the graph.
+
+Reviewer JSON fields typically include verdict (PASS, NEEDS_REVISION), overall
+score on a 0–10 scale, and structured issue lists. Grounding audit augments this
+with unsupported_sentence_count and per-sentence overlap diagnostics.
+
+Research operators should treat LOW researcher confidence (one chunk) as a signal
+to upload more source material or narrow the question.
+
+================================================================================
+7. LIMITATIONS AND OUT OF SCOPE (READ CAREFULLY)
+================================================================================
+
+This fixture document intentionally omits commercial terms. Aurora public
+pricing, per-seat licensing, and enterprise discount schedules are NOT defined
+in this knowledge base. Questions about price or contract length should ABSTAIN.
+
+The document does not contain customer names, production incident timelines, or
+live system passwords. It does not specify an official uptime SLA percentage or
+maximum concurrent users for production clusters.
+
+Roadmap dates beyond 2026-12-01 are speculative and are NOT authoritative unless
+added in a future ingested revision. Revenue forecasts and stock guidance are
+out of scope.
+
+For unsupported topics, the correct behavior is to state limitations plainly in
+the Limitations section rather than guessing.
+
+================================================================================
+8. GLOSSARY (FOR RETRIEVAL TESTS)
+================================================================================
+
+Corrective RAG — Re-query the vector index with a reformulated string after a
+failed review, then re-run Researcher and Writer with new chunks.
+
+Chunk identifier — Stable short hash label embedded in marked context lines such
+as [chunk:abc123] so Writer and Reviewer align claims to evidence.
+
+pgvector — Postgres extension storing embedding vectors for semantic search.
+
+LangGraph4j — Library used to compile the Researcher-Writer-Reviewer state graph
+with interrupts and checkpoints.
+
+Dokimos — External evaluation toolkit optionally invoked after pipeline success.
+
+================================================================================
+9. RUNBOOK SNIPPETS (LOCAL DEVELOPMENT)
+================================================================================
+
+Start dependencies: docker compose up -d for Postgres/pgvector.
+
+Build: mvn install -DskipTests from the multi-module root.
+
+Run application module: mvn -pl research-app spring-boot:run with profile
+development when local defaults are desired.
+
+Environment variables commonly required: OPENAI_API_KEY and database credentials.
+Default local JDBC targets port 5433 for the vector database service.
+
+Example JSON research request body fields: question (string), skipCache (boolean).
+
+After static UI changes, hard-refresh the browser or clear site cache so console
+JavaScript and CSS version query parameters reload.
+
+================================================================================
+END OF FIXTURE DOCUMENT
+================================================================================

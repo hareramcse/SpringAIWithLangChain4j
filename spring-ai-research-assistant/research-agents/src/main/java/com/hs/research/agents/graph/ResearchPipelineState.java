@@ -32,6 +32,8 @@ public class ResearchPipelineState extends AgentState {
 	public static final String RAG_CORRECTION_CYCLES = "rag_correction_cycles";
 	public static final String CORRECTIVE_RETRIEVAL_QUERY = "corrective_retrieval_query";
 	public static final String CORRECTIVE_FALLBACK = "corrective_fallback";
+	public static final String CHUNK_IDS = "chunk_ids";
+	public static final String ABSTAINED_SUB_QUESTIONS = "abstained_sub_questions";
 
 	public static final Map<String, Channel<?>> SCHEMA = Map.ofEntries(
 			Map.entry(QUESTION, Channels.bare()),
@@ -53,7 +55,9 @@ public class ResearchPipelineState extends AgentState {
 			Map.entry(HUMAN_FEEDBACK, Channels.bare()),
 			Map.entry(RAG_CORRECTION_CYCLES, Channels.bare()),
 			Map.entry(CORRECTIVE_RETRIEVAL_QUERY, Channels.bare()),
-			Map.entry(CORRECTIVE_FALLBACK, Channels.bare()));
+			Map.entry(CORRECTIVE_FALLBACK, Channels.bare()),
+			Map.entry(CHUNK_IDS, Channels.bare()),
+			Map.entry(ABSTAINED_SUB_QUESTIONS, Channels.bare()));
 
 	public ResearchPipelineState(Map<String, Object> initData) {
 		super(initData);
@@ -78,6 +82,16 @@ public class ResearchPipelineState extends AgentState {
 
 	public String kbContext() {
 		return value(KB_CONTEXT).map(Object::toString).orElse(null);
+	}
+
+	@SuppressWarnings("unchecked")
+	public List<String> chunkIds() {
+		return value(CHUNK_IDS).map(v -> (List<String>) v).orElse(List.of());
+	}
+
+	@SuppressWarnings("unchecked")
+	public List<String> abstainedSubQuestions() {
+		return value(ABSTAINED_SUB_QUESTIONS).map(v -> (List<String>) v).orElse(List.of());
 	}
 
 	public String report() {
