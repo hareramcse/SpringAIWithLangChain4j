@@ -8,6 +8,8 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 import com.hs.spring_ai_rag.config.AppChatSafetyProperties;
+import com.hs.spring_ai_rag.config.AppRagProperties;
+import com.hs.spring_ai_rag.service.ChatService;
 
 import dev.langchain4j.model.chat.ChatModel;
 
@@ -20,10 +22,12 @@ public final class ResponsePostGuardrail {
 			Pattern.compile("(?i)###\\s*system\\s*"));
 
 	private final AppChatSafetyProperties props;
+	private final AppRagProperties rag;
 	private final ChatModel chatModel;
 
-	public ResponsePostGuardrail(AppChatSafetyProperties props, ChatModel chatModel) {
+	public ResponsePostGuardrail(AppChatSafetyProperties props, AppRagProperties rag, ChatModel chatModel) {
 		this.props = props;
+		this.rag = rag;
 		this.chatModel = chatModel;
 	}
 
@@ -33,6 +37,9 @@ public final class ResponsePostGuardrail {
 		}
 		if (assistantReply == null) {
 			return handleFailure();
+		}
+		if (isNoEvidenceReply(assistantReply)) {
+			return assistantReply.trim();
 		}
 		if (assistantReply.length() > props.maxResponseChars()) {
 			return handleFailure();
@@ -57,6 +64,15 @@ public final class ResponsePostGuardrail {
 			out.add(Pattern.compile(raw, Pattern.CASE_INSENSITIVE | Pattern.DOTALL));
 		}
 		return out;
+	}
+
+	private boolean isNoEvidenceReply(String assistantReply) {
+		String trimmed = assistantReply.trim();
+		if (trimmed.equalsIgnoreCase(ChatService.NO_EVIDENCE_REPLY)) {
+			return true;
+		}
+		String configured = rag.guardrail().noEvidenceMessage();
+		return configured != null && trimmed.equalsIgnoreCase(configured.trim());
 	}
 
 	private boolean passesLlmGroundingJudge(String userQuery, String assistantReply) {
