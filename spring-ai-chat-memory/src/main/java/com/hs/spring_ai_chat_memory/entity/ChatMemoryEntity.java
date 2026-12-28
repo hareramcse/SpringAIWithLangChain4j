@@ -39,14 +39,6 @@ public class ChatMemoryEntity {
 		this.messages = messages;
 	}
 
-	public LocalDateTime getCreatedAt() {
-		return createdAt;
-	}
-
-	public LocalDateTime getUpdatedAt() {
-		return updatedAt;
-	}
-
 	@PrePersist
 	void onCreate() {
 		this.createdAt = LocalDateTime.now();
