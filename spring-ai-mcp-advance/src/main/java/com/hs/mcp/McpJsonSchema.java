@@ -4,14 +4,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 
 /**
  * Builds MCP {@link Tool} metadata, especially {@code inputSchema} (JSON Schema).
- * <p>
- * The model sees this schema when choosing how to call your tool—clear types and
- * descriptions reduce bad invocations (but always validate again in Java).
  */
 public final class McpJsonSchema {
 
@@ -20,10 +16,8 @@ public final class McpJsonSchema {
 
 	public static Tool tool(String name, String description, Map<String, Map<String, Object>> properties,
 			List<String> requiredKeys) {
-		return Tool.builder()
-				.name(name)
+		return Tool.builder(name, objectSchema(properties, requiredKeys))
 				.description(description)
-				.inputSchema(objectSchema(properties, requiredKeys))
 				.build();
 	}
 
@@ -40,10 +34,15 @@ public final class McpJsonSchema {
 		return schema;
 	}
 
-	@SuppressWarnings("unchecked")
-	private static McpSchema.JsonSchema objectSchema(Map<String, Map<String, Object>> properties,
+	private static Map<String, Object> objectSchema(Map<String, Map<String, Object>> properties,
 			List<String> requiredKeys) {
-		return new McpSchema.JsonSchema("object",
-				(Map<String, Object>) (Map<?, ?>) properties, requiredKeys, null, null, null);
+		Map<String, Object> schema = new LinkedHashMap<>();
+		schema.put("type", "object");
+		schema.put("properties", properties);
+		if (requiredKeys != null && !requiredKeys.isEmpty()) {
+			schema.put("required", requiredKeys);
+		}
+		return schema;
 	}
+
 }

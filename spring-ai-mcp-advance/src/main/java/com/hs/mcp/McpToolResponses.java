@@ -1,6 +1,5 @@
 package com.hs.mcp;
 
-import java.util.List;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -8,7 +7,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
-import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -27,7 +25,7 @@ public class McpToolResponses {
 
 	public CallToolResult text(String text) {
 		return CallToolResult.builder()
-				.content(List.of(new McpSchema.TextContent(text)))
+				.addTextContent(text)
 				.build();
 	}
 
@@ -35,7 +33,7 @@ public class McpToolResponses {
 		try {
 			String json = jsonMapper.writeValueAsString(payload);
 			return CallToolResult.builder()
-					.content(List.of(new McpSchema.TextContent(json)))
+					.addTextContent(json)
 					.structuredContent(mcpJsonMapper, json)
 					.build();
 		}
@@ -51,13 +49,13 @@ public class McpToolResponses {
 			String json = jsonMapper.writeValueAsString(body);
 			return CallToolResult.builder()
 					.isError(true)
-					.content(List.of(new McpSchema.TextContent(json)))
+					.addTextContent(json)
 					.build();
 		}
 		catch (Exception e) {
 			return CallToolResult.builder()
 					.isError(true)
-					.content(List.of(new McpSchema.TextContent("{\"ok\":false,\"code\":\"" + code + "\"}")))
+					.addTextContent("{\"ok\":false,\"code\":\"" + code + "\"}")
 					.build();
 		}
 	}
