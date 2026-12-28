@@ -1,0 +1,3 @@
+app:
+  openai:
+    api-key: test-api-key

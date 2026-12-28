@@ -11,11 +11,8 @@ import dev.langchain4j.model.openai.OpenAiAudioTranscriptionModel;
 @Configuration
 public class MediaConfig {
 
-	@Value("${app.openai.api-key}")
-	private String apiKey;
-
 	@Bean
-	public AudioTranscriptionModel transcriptionModel() {
+	AudioTranscriptionModel audioTranscriptionModel(@Value("${app.openai.api-key}") String apiKey) {
 		return OpenAiAudioTranscriptionModel.builder()
 				.apiKey(apiKey)
 				.modelName("whisper-1")
@@ -23,7 +20,7 @@ public class MediaConfig {
 	}
 
 	@Bean
-	public RestClient openAiRestClient() {
+	RestClient openAiRestClient(@Value("${app.openai.api-key}") String apiKey) {
 		return RestClient.builder()
 				.baseUrl("https://api.openai.com/v1")
 				.defaultHeader("Authorization", "Bearer " + apiKey)

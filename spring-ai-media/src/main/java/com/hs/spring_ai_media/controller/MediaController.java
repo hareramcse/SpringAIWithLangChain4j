@@ -1,9 +1,6 @@
 package com.hs.spring_ai_media.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -17,26 +14,24 @@ import com.hs.spring_ai_media.service.MediaService;
 @RestController
 public class MediaController {
 
-	@Autowired
-	private MediaService mediaService;
+	private final MediaService mediaService;
 
-	@Value("classpath:static/test.mp3")
-	private Resource inputAudio;
-
-	@PostMapping("/transcript")
-	public ResponseEntity<String> speechToText(@RequestParam("audioFile") MultipartFile audioFile) {
-		String responseText = mediaService.convertAudioToText(audioFile.getResource());
-		return ResponseEntity.ok(responseText);
+	public MediaController(MediaService mediaService) {
+		this.mediaService = mediaService;
 	}
 
-	@PostMapping(value = "/convertTextToAudio", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
-	public ResponseEntity<ByteArrayResource> convertTextToAudio(@RequestParam("textFile") MultipartFile textFile)
-			throws Exception {
-		byte[] audioBytes = mediaService.convertTextToAudio(textFile.getResource());
-		ByteArrayResource resource = new ByteArrayResource(audioBytes);
+	@PostMapping("/transcript")
+	public String speechToText(@RequestParam("audioFile") MultipartFile audioFile) {
+		return mediaService.transcribe(audioFile.getResource(), audioFile.getContentType());
+	}
 
-		return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=output.mp3")
-				.contentType(MediaType.parseMediaType("audio/mpeg")).contentLength(audioBytes.length).body(resource);
+	@PostMapping(value = "/convertTextToAudio", produces = "audio/mpeg")
+	public ResponseEntity<ByteArrayResource> convertTextToAudio(@RequestParam("textFile") MultipartFile textFile) {
+		byte[] audioBytes = mediaService.textToSpeech(textFile.getResource());
+		return ResponseEntity.ok()
+				.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=output.mp3")
+				.contentLength(audioBytes.length)
+				.body(new ByteArrayResource(audioBytes));
 	}
 
 }
