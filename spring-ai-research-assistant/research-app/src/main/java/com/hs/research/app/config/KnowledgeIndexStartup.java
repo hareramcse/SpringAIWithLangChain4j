@@ -27,7 +27,7 @@ public class KnowledgeIndexStartup {
 
 	private final JdbcTemplate jdbcTemplate;
 	private final BM25Retriever bm25Retriever;
-	private final ObjectMapper objectMapper = new ObjectMapper();
+	private final ObjectMapper objectMapper;
 
 	@Value("${app.pgvector.table:research_embeddings}")
 	private String embeddingsTable;

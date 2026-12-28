@@ -67,7 +67,7 @@ public class HybridRetriever {
 
 		List<TextSegment> fused = reciprocalRankFusion(bm25Results, vectorResults, maxResults);
 
-		log.info("Hybrid retrieval: BM25={} + Vector={} -> Fused={} results",
+		log.debug("Hybrid BM25={} vector={} fused={}",
 				bm25Results.size(), vectorResults.size(), fused.size());
 		return fused;
 	}

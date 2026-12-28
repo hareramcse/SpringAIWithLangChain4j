@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import com.hs.research.app.run.JdbcResearchRunStore;
 import com.hs.research.common.dto.ResearchResponse;
 import com.hs.research.common.dto.ResearchRunStatus;
+import com.hs.research.common.progress.PipelinePhases;
 import com.hs.research.common.progress.PipelineProgressCallback;
 import com.hs.research.common.progress.RunEventPublisher;
 
@@ -21,22 +22,6 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 		this.runEvents = runEvents != null ? runEvents : RunEventPublisher.NOOP;
 		this.store = store;
 	}
-
-	private static final java.util.Map<String, String> PHASE_LABELS = java.util.Map.ofEntries(
-			java.util.Map.entry("GUARDRAILS", "Checking guardrails"),
-			java.util.Map.entry("CACHE", "Checking semantic cache"),
-			java.util.Map.entry("RESEARCHER", "Researcher · retrieving knowledge"),
-			java.util.Map.entry("RAG_CORRECT", "Corrective RAG · re-retrieving knowledge"),
-			java.util.Map.entry("WRITER", "Writer · drafting report"),
-			java.util.Map.entry("REVIEWER", "Reviewer · scoring report"),
-			java.util.Map.entry("REVISER", "Writer · revising report"),
-			java.util.Map.entry("OUTPUT_CHECK", "Output moderation"),
-			java.util.Map.entry("EVAL", "Scoring answer quality"),
-			java.util.Map.entry("HUMAN_APPROVAL", "Awaiting human approval"),
-			java.util.Map.entry("HITL_RESUME", "Human decision recorded — resuming pipeline"),
-			java.util.Map.entry("DONE", "Complete"),
-			java.util.Map.entry("STARTING", "Starting…"),
-			java.util.Map.entry("FAILED", "Failed"));
 
 	public String create() {
 		return create(null);
@@ -89,10 +74,10 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 	}
 
 	public static String phaseLabel(String phase) {
-		return PHASE_LABELS.getOrDefault(phase, phase);
+		return PipelinePhases.label(phase);
 	}
 
 	private static String label(String phase) {
-		return phaseLabel(phase);
+		return PipelinePhases.label(phase);
 	}
 }

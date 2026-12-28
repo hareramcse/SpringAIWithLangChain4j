@@ -29,8 +29,7 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 	private static final String META_PAYLOAD = "payload";
 	private static final String META_RESPONSE_LEGACY = "response";
 
-	private static final ObjectMapper JSON = new ObjectMapper();
-
+	private final ObjectMapper objectMapper;
 	private final EmbeddingStore<TextSegment> cacheStore;
 	private final EmbeddingModel embeddingModel;
 	private final double similarityThreshold;
@@ -40,10 +39,12 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 	private final AtomicLong misses = new AtomicLong(0);
 
 	public SemanticCacheServiceImpl(
+			ObjectMapper objectMapper,
 			@Qualifier("cacheEmbeddingStore") EmbeddingStore<TextSegment> cacheStore,
 			EmbeddingModel embeddingModel,
 			@Value("${app.cache.similarity-threshold}") double similarityThreshold,
 			@Value("${app.cache.enabled}") boolean enabled) {
+		this.objectMapper = objectMapper;
 		this.cacheStore = cacheStore;
 		this.embeddingModel = embeddingModel;
 		this.similarityThreshold = similarityThreshold;
@@ -102,7 +103,7 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 		String json = metadata.getString(META_PAYLOAD);
 		if (json != null && !json.isBlank()) {
 			try {
-				return Optional.of(JSON.readValue(json, CachedResearchPayload.class));
+				return Optional.of(objectMapper.readValue(json, CachedResearchPayload.class));
 			} catch (JsonProcessingException e) {
 				log.warn("Invalid cached payload JSON, trying legacy response field: {}", e.getMessage());
 			}
@@ -116,7 +117,7 @@ public class SemanticCacheServiceImpl implements SemanticCacheService {
 
 	private String writePayload(CachedResearchPayload payload) {
 		try {
-			return JSON.writeValueAsString(payload);
+			return objectMapper.writeValueAsString(payload);
 		} catch (JsonProcessingException e) {
 			throw new IllegalStateException("Failed to serialize cache payload", e);
 		}

@@ -58,10 +58,10 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 
 	@Override
 	public List<TextSegment> retrieve(String query, MetadataFilter.FilterCriteria filters) {
-		log.info("=== Advanced RAG Pipeline START for query: '{}' ===", query);
+		log.debug("Advanced RAG start query='{}'", query);
 
 		QueryPlanner.QueryPlan plan = queryPlanner.plan(query);
-		log.info("Step 1 - Query Plan: rewritten='{}', subQueries={}", plan.rewrittenQuery(), plan.subQueries().size());
+		log.debug("Query plan rewritten='{}' subQueries={}", plan.rewrittenQuery(), plan.subQueries().size());
 
 		Map<String, TextSegment> deduplicated = new LinkedHashMap<>();
 		for (String subQuery : plan.subQueries()) {
@@ -71,7 +71,7 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 			}
 		}
 		List<TextSegment> retrieved = new ArrayList<>(deduplicated.values());
-		log.info("Step 2 - Hybrid Retrieval: {} unique segments from {} sub-queries",
+		log.debug("Hybrid retrieval {} segments from {} sub-queries",
 				retrieved.size(), plan.subQueries().size());
 
 		if (retrieved.isEmpty()) {
@@ -80,7 +80,7 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 		}
 
 		retrieved = metadataFilter.applyFilters(retrieved, filters);
-		log.info("Step 3 - Metadata Filtering: {} segments after filters", retrieved.size());
+		log.debug("Metadata filter {} segments", retrieved.size());
 
 		if (retrieved.isEmpty()) {
 			return retrieved;
@@ -88,7 +88,7 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 
 		List<TextSegment> reRanked = applyRelevanceThreshold(
 				reRankingService.rank(query, retrieved, RERANK_TOP_K));
-		log.info("Step 4 - Re-Ranking: {} segments (strictKb={}, minScore>={})",
+		log.debug("Re-rank {} segments strictKb={} minScore>={}",
 				reRanked.size(), strictKnowledgeBaseOnly,
 				strictKnowledgeBaseOnly ? minRerankScore : 1);
 
@@ -102,9 +102,9 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 			log.warn("Contextual compression removed all segments; using re-ranked chunks as fallback");
 			compressed = reRanked;
 		}
-		log.info("Step 5 - Contextual Compression: {} segments", compressed.size());
+		log.debug("Compression {} segments", compressed.size());
 
-		log.info("=== Advanced RAG Pipeline END: {} -> {} -> {} segments ===",
+		log.info("RAG retrieve done: {} hybrid → {} rerank → {} out",
 				retrieved.size(), reRanked.size(), compressed.size());
 		return compressed;
 	}

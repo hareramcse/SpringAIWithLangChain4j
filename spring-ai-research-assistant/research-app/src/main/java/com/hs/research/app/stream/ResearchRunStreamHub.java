@@ -16,16 +16,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hs.research.common.dto.RunStreamEvent;
 import com.hs.research.common.progress.RunEventPublisher;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class ResearchRunStreamHub implements RunEventPublisher {
 
 	private static final long SSE_TIMEOUT_MS = 30 * 60 * 1000L;
 	private static final int MAX_BUFFERED_EVENTS = 64;
 
-	private static final ObjectMapper JSON = new ObjectMapper();
+	private final ObjectMapper objectMapper;
 
 	private final Map<String, CopyOnWriteArrayList<SseEmitter>> subscribers = new ConcurrentHashMap<>();
 	private final Map<String, Deque<RunStreamEvent>> eventBuffer = new ConcurrentHashMap<>();
@@ -36,7 +38,7 @@ public class ResearchRunStreamHub implements RunEventPublisher {
 		try {
 			RunStreamEvent event = RunStreamEvent.terminal(
 					runId, "failed", null, "Unknown or expired run: " + runId);
-			String json = JSON.writeValueAsString(event);
+			String json = objectMapper.writeValueAsString(event);
 			emitter.send(SseEmitter.event().name("terminal").data(json));
 			emitter.complete();
 		} catch (Exception e) {
@@ -87,7 +89,7 @@ public class ResearchRunStreamHub implements RunEventPublisher {
 		bufferEvent(runId, event);
 		String json;
 		try {
-			json = JSON.writeValueAsString(event);
+			json = objectMapper.writeValueAsString(event);
 		} catch (JsonProcessingException e) {
 			log.debug("SSE serialize skip: {}", e.getMessage());
 			return;
@@ -121,7 +123,7 @@ public class ResearchRunStreamHub implements RunEventPublisher {
 			snapshot = List.copyOf(deque);
 		}
 		for (RunStreamEvent event : snapshot) {
-			String json = JSON.writeValueAsString(event);
+			String json = objectMapper.writeValueAsString(event);
 			sendJson(emitter, runId, event.type(), json);
 		}
 	}

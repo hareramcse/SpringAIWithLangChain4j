@@ -31,8 +31,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class WorkflowApplicationService {
 
-	private static final ObjectMapper JSON = new ObjectMapper();
-
+	private final ObjectMapper objectMapper;
 	private final WorkflowStateMachine stateMachine;
 	private final ResearchExecutionService researchExecutionService;
 	private final ResearchRunRegistry runRegistry;
@@ -43,12 +42,14 @@ public class WorkflowApplicationService {
 	private final AtomicBoolean applicationShuttingDown = new AtomicBoolean(false);
 
 	public WorkflowApplicationService(
+			ObjectMapper objectMapper,
 			WorkflowStateMachine stateMachine,
 			ResearchExecutionService researchExecutionService,
 			ResearchRunRegistry runRegistry,
 			WorkflowRunContext workflowRunContext,
 			@Qualifier("researchRunExecutor") Executor researchRunExecutor,
 			WorkflowAuditRepository auditRepository) {
+		this.objectMapper = objectMapper;
 		this.stateMachine = stateMachine;
 		this.researchExecutionService = researchExecutionService;
 		this.runRegistry = runRegistry;
@@ -187,9 +188,9 @@ public class WorkflowApplicationService {
 		};
 	}
 
-	private static String writeCheckpoint(ResearchResponse response) {
+	private String writeCheckpoint(ResearchResponse response) {
 		try {
-			return JSON.writeValueAsString(Map.of(
+			return objectMapper.writeValueAsString(Map.of(
 					"status", response.status(),
 					"report", nullToEmpty(response.report()),
 					"researchBrief", nullToEmpty(response.researchBrief()),
