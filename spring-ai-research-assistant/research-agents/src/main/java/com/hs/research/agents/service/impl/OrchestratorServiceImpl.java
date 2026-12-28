@@ -23,6 +23,7 @@ import com.hs.research.agents.agent.HumanApprovalGate.PendingApproval;
 import com.hs.research.agents.graph.ResearchPipelineGraphFactory;
 import com.hs.research.agents.graph.ResearchPipelineState;
 import com.hs.research.agents.service.OrchestratorService;
+import com.hs.research.agents.support.PipelineLog;
 import com.hs.research.common.observability.CostTracker;
 import com.hs.research.common.progress.PipelineProgressCallback;
 import com.hs.research.common.progress.RunEventPublisher;
@@ -73,7 +74,10 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 		long startTime = System.currentTimeMillis();
 		boolean resumed = false;
 
-		log.info("=== LangGraph4j Orchestrator START: '{}' ===", question);
+		log.info("{}start question='{}' thread={}",
+				PipelineLog.prefix(runId),
+				PipelineLog.clip(question, 100),
+				graphThreadId != null ? graphThreadId : "—");
 
 		try {
 			CompiledGraph<ResearchPipelineState> graph = graphFactory.compiledGraph();
@@ -85,11 +89,11 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 				if (snapshot.isPresent() && hasPendingWork(snapshot.get())) {
 					resumed = true;
 					input = resumeInput(runId);
-					log.info("Resuming LangGraph thread {} (next nodes: {})",
-							graphThreadId, snapshot.get().next());
+					log.info("{}resume thread={} next={}",
+							PipelineLog.prefix(runId), graphThreadId, snapshot.get().next());
 				} else {
-					log.info("No pending LangGraph checkpoint for thread {} — starting pipeline from scratch",
-							graphThreadId);
+					log.info("{}no checkpoint for thread={} — fresh run",
+							PipelineLog.prefix(runId), graphThreadId);
 				}
 			}
 
@@ -100,15 +104,23 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 				InterruptionMetadata<ResearchPipelineState> interrupt = graphResult.asInterruptionMetadata();
 				OrchestratorResult awaiting = handleHumanApprovalInterrupt(
 						interrupt.state(), graphThreadId, runId, duration);
-				log.info("=== LangGraph4j Orchestrator PAUSED for human approval: pipelineId={} ===",
-						awaiting.approvalPipelineId());
+				log.info("{}paused HITL pipelineId={} score={} thread={}",
+						PipelineLog.prefix(runId),
+						awaiting.approvalPipelineId(),
+						interrupt.state().overallScore(),
+						graphThreadId);
 				return awaiting;
 			}
 
 			ResearchPipelineState finalState = requireState(graphResult);
-			log.info(
-					"=== LangGraph4j Orchestrator END: resumed={}, status={}, agents={}, revisions={}, duration={}ms ===",
-					resumed, finalState.status(), finalState.totalAgentCalls(), finalState.revisionCycles(), duration);
+			log.info("{}done status={} agentCalls={} revisions={} ragCorrections={} {}ms resumed={}",
+					PipelineLog.prefix(runId),
+					finalState.status(),
+					finalState.totalAgentCalls(),
+					finalState.revisionCycles(),
+					finalState.ragCorrectionCycles(),
+					duration,
+					resumed);
 
 			return toOrchestratorResult(finalState, duration);
 		} catch (GraphStateException e) {
@@ -175,13 +187,19 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 			if (graphResult.isInterruptionMetadata()) {
 				InterruptionMetadata<ResearchPipelineState> interrupt = graphResult.asInterruptionMetadata();
 				long duration = System.currentTimeMillis() - startTime;
-				log.info("Human rejection loop — paused again for approval after revision");
+				log.info("{}HITL reject loop paused again pipelineId={}",
+						PipelineLog.prefix(runId), pipelineId);
 				return handleHumanApprovalInterrupt(
 						interrupt.state(), pending.graphThreadId(), runId, duration);
 			}
 			ResearchPipelineState finalState = requireState(graphResult);
 			long duration = System.currentTimeMillis() - startTime;
-			log.info("Human approval resume for {} -> status={}", pipelineId, finalState.status());
+			log.info("{}HITL resume pipelineId={} decision={} status={} {}ms",
+					PipelineLog.prefix(runId),
+					pipelineId,
+					approved ? "APPROVED" : "REJECTED",
+					finalState.status(),
+					duration);
 			return toOrchestratorResult(finalState, duration);
 		} catch (GraphStateException e) {
 			throw new IllegalStateException("Failed to resume graph after human approval", e);
@@ -256,6 +274,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 			if (!output.isSTART() && !output.isEND()) {
 				String node = output.node();
 				if (node != null && !node.isBlank()) {
+					log.debug("{}node {}", PipelineLog.prefix(runId), node);
 					runEvents.publishGraphNode(runId, node);
 					String phase = GRAPH_NODE_PHASE.get(node);
 					if (phase != null) {

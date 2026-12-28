@@ -37,7 +37,7 @@ public class HumanApprovalGate {
 				null,
 				System.currentTimeMillis());
 		persist(pending);
-		log.info("Submitted for human approval: pipelineId={}, graphThread={}", pipelineId, graphThreadId);
+		log.info("HITL queued pipelineId={} thread={}", pipelineId, graphThreadId != null ? graphThreadId : "—");
 		return pipelineId;
 	}
 
@@ -58,7 +58,9 @@ public class HumanApprovalGate {
 				feedback,
 				pending.createdAt());
 		persist(updated);
-		log.info("Human decision for {}: {} (feedback: {})", pipelineId, updated.status(), feedback);
+		String fb = feedback != null && !feedback.isBlank()
+				? feedback.trim().substring(0, Math.min(80, feedback.trim().length())) : "—";
+		log.info("HITL decision pipelineId={} status={} feedback='{}'", pipelineId, updated.status(), fb);
 		return updated;
 	}
 

@@ -25,6 +25,7 @@ import com.hs.research.agents.agent.ReviewerAgent.ReviewResult;
 import com.hs.research.agents.agent.WriterAgent;
 import com.hs.research.agents.grounding.KnowledgeBaseGrounding;
 import com.hs.research.agents.rag.CorrectiveRagQueryBuilder;
+import com.hs.research.agents.support.PipelineLog;
 import com.hs.research.common.progress.PipelineProgressCallback;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -155,17 +156,25 @@ public class ResearchPipelineGraphFactory {
 
 	private Map<String, Object> researcherNode(ResearchPipelineState state) {
 		emitPhase(state, "RESEARCHER");
-		log.info("LangGraph node '{}': question='{}'", NODE_RESEARCHER, state.question());
 		ResearchResult research = researcherAgent.research(state.question());
+		log.info("{}researcher confidence={} chunks={} abstained={}",
+				PipelineLog.prefix(state.runId()),
+				research.confidence(),
+				research.chunkIds().size(),
+				research.abstainedSubQuestions().size());
 		return researchUpdates(state, research);
 	}
 
 	private Map<String, Object> correctiveRagNode(ResearchPipelineState state) {
 		emitPhase(state, "RAG_CORRECT");
 		int cycle = state.ragCorrectionCycles() + 1;
-		log.info("LangGraph node '{}': cycle {}/{}", NODE_CORRECTIVE_RAG, cycle, maxRagCorrectionCycles);
 		String retrievalQuery = correctiveRagQueryBuilder.buildRetrievalQuery(
 				state.question(), state.reviewJson(), state.humanFeedback());
+		log.info("{}corrective_rag cycle={}/{} query='{}'",
+				PipelineLog.prefix(state.runId()),
+				cycle,
+				maxRagCorrectionCycles,
+				PipelineLog.clip(retrievalQuery, 80));
 		ResearchResult research = researcherAgent.researchWithRetrievalQuery(state.question(), retrievalQuery);
 
 		Map<String, Object> meta = new HashMap<>();
@@ -175,7 +184,8 @@ public class ResearchPipelineGraphFactory {
 		meta.put(ResearchPipelineState.HUMAN_APPROVAL_DECISION, "");
 
 		if (ResearcherAgent.isFailedRetrieval(research) && hasUsablePriorBrief(state)) {
-			log.warn("Corrective RAG did not improve retrieval — keeping prior brief, routing to reviser");
+			log.warn("{}corrective_rag no better retrieval — fallback reviser",
+					PipelineLog.prefix(state.runId()));
 			meta.put(ResearchPipelineState.CORRECTIVE_FALLBACK, "reviser");
 			return meta;
 		}
@@ -215,12 +225,12 @@ public class ResearchPipelineGraphFactory {
 
 	private Map<String, Object> writerNode(ResearchPipelineState state) {
 		emitPhase(state, "WRITER");
-		log.info("LangGraph node '{}'", NODE_WRITER);
 		String report = writerAgent.writeReport(
 				state.researchBrief(),
 				state.kbContext(),
 				state.chunkIds(),
 				state.abstainedSubQuestions());
+		log.info("{}writer reportChars={}", PipelineLog.prefix(state.runId()), report.length());
 		return Map.of(
 				ResearchPipelineState.REPORT, report,
 				ResearchPipelineState.TOTAL_AGENT_CALLS, state.totalAgentCalls() + 1);
@@ -228,9 +238,13 @@ public class ResearchPipelineGraphFactory {
 
 	private Map<String, Object> reviewerNode(ResearchPipelineState state) {
 		emitPhase(state, "REVIEWER");
-		log.info("LangGraph node '{}' (revision cycles: {})", NODE_REVIEWER, state.revisionCycles());
 		ReviewResult review = reviewerAgent.review(
 				state.question(), state.researchBrief(), state.report(), state.kbContext());
+		log.info("{}reviewer verdict={} score={} revisionCycle={}",
+				PipelineLog.prefix(state.runId()),
+				review.verdict(),
+				review.overallScore(),
+				state.revisionCycles());
 		return Map.of(
 				ResearchPipelineState.REVIEW_JSON, review.reviewJson(),
 				ResearchPipelineState.VERDICT, review.verdict(),
@@ -240,9 +254,12 @@ public class ResearchPipelineGraphFactory {
 
 	private Map<String, Object> reviserNode(ResearchPipelineState state) {
 		emitPhase(state, "REVISER");
-		log.info("LangGraph node '{}'", NODE_REVISER);
 		String reviewFeedback = buildRevisionFeedback(state);
 		String revised = writerAgent.reviseReport(state.report(), reviewFeedback, state.kbContext());
+		log.info("{}reviser reportChars={} nextCycle={}",
+				PipelineLog.prefix(state.runId()),
+				revised.length(),
+				state.revisionCycles() + 1);
 		Map<String, Object> updates = new HashMap<>();
 		updates.put(ResearchPipelineState.REPORT, revised);
 		updates.put(ResearchPipelineState.REVISION_CYCLES, state.revisionCycles() + 1);
@@ -268,7 +285,7 @@ public class ResearchPipelineGraphFactory {
 	}
 
 	private Map<String, Object> finishNoDataNode(ResearchPipelineState state) {
-		log.info("LangGraph node '{}'", NODE_FINISH_NO_DATA);
+		log.info("{}no_data confidence={}", PipelineLog.prefix(state.runId()), state.researcherConfidence());
 		String message = state.researchBrief() != null && !state.researchBrief().isBlank()
 				? state.researchBrief()
 				: "No answer could be produced from the knowledge base for this question.";
@@ -289,14 +306,14 @@ public class ResearchPipelineGraphFactory {
 		String decision = state.humanApprovalDecision();
 		if (decision != null && !decision.isBlank()) {
 			String pipelineId = state.approvalPipelineId();
-			log.info("LangGraph node '{}': applying human decision {}", NODE_HUMAN_APPROVAL, decision);
+			log.info("{}HITL apply decision={} pipelineId={}",
+					PipelineLog.prefix(state.runId()), decision, pipelineId);
 			if ("APPROVED".equals(decision)) {
 				return Map.of(
 						ResearchPipelineState.STATUS, "COMPLETED",
 						ResearchPipelineState.APPROVAL_PIPELINE_ID, pipelineId != null ? pipelineId : "");
 			}
 			if ("REJECTED".equals(decision)) {
-				log.info("LangGraph node '{}': human rejected — routing to corrective RAG", NODE_HUMAN_APPROVAL);
 				return Map.of(ResearchPipelineState.STATUS, "IN_REVISION");
 			}
 		}
@@ -309,7 +326,8 @@ public class ResearchPipelineGraphFactory {
 				"Review score (" + state.overallScore()
 						+ ") below threshold (" + humanReviewThreshold + ")",
 				null);
-		log.info("LangGraph node '{}': pipelineId={}", NODE_HUMAN_APPROVAL, pipelineId);
+		log.info("{}HITL queued pipelineId={} score={}",
+				PipelineLog.prefix(state.runId()), pipelineId, state.overallScore());
 		return Map.of(
 				ResearchPipelineState.STATUS, "AWAITING_APPROVAL",
 				ResearchPipelineState.APPROVAL_PIPELINE_ID, pipelineId);
@@ -348,32 +366,26 @@ public class ResearchPipelineGraphFactory {
 
 	private String routeAfterReview(ResearchPipelineState state) {
 		if (forceHitlPause) {
-			log.warn("HITL force-pause enabled — routing to human approval (dev/test)");
+			log.debug("{}route reviewer→human (force-pause)", PipelineLog.prefix(state.runId()));
 			return "human";
 		}
 		String verdict = state.verdict();
 		double score = state.overallScore();
+		String route;
 		if ("PASS".equals(verdict) && score > humanReviewThreshold) {
-			log.info("Reviewer route: pass (verdict=PASS, score={} > threshold={})", score,
-					humanReviewThreshold);
-			return "pass";
+			route = "pass";
+		} else if (needsCorrectiveRag(state)) {
+			route = "corrective";
+		} else if ("NEEDS_REVISION".equals(verdict) && state.revisionCycles() < MAX_REVISION_CYCLES) {
+			route = "revise";
+		} else if (needsHumanApproval(state)) {
+			route = "human";
+		} else {
+			route = "partial";
 		}
-		if (needsCorrectiveRag(state)) {
-			log.info("Reviewer route: corrective RAG (verdict={}, score={}, cycle={}/{})",
-					verdict, score, state.ragCorrectionCycles(), maxRagCorrectionCycles);
-			return "corrective";
-		}
-		if ("NEEDS_REVISION".equals(verdict) && state.revisionCycles() < MAX_REVISION_CYCLES) {
-			log.info("Reviewer route: revise (cycle {}/{})", state.revisionCycles(), MAX_REVISION_CYCLES);
-			return "revise";
-		}
-		if (needsHumanApproval(state)) {
-			log.info("Reviewer route: human (verdict={}, score={}, threshold={})", verdict, score,
-					humanReviewThreshold);
-			return "human";
-		}
-		log.info("Reviewer route: partial (verdict={}, score={})", verdict, score);
-		return "partial";
+		log.debug("{}route reviewer→{} verdict={} score={}",
+				PipelineLog.prefix(state.runId()), route, verdict, score);
+		return route;
 	}
 
 	/** Uses in-graph Reviewer score (not Dokimos post-run eval). */

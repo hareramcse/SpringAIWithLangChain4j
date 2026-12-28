@@ -40,11 +40,10 @@ public class ReviewerAgent {
 	 * @return verdict (PASS / NEEDS_REVISION / FAIL) with overall score
 	 */
 	public ReviewResult review(String originalQuestion, String researchFindings, String report, String knowledgeBaseContext) {
-		log.info("Reviewer Agent: reviewing report for question '{}'", originalQuestion);
-
 		AuditResult audit = groundingAuditTool.audit(report, knowledgeBaseContext);
 		if (audit.unsupportedCount() > 0) {
-			log.warn("grounding_audit: {} unsupported sentences of {}", audit.unsupportedCount(), audit.checkedSentences());
+			log.warn("grounding_audit unsupported={}/{} sentences",
+					audit.unsupportedCount(), audit.checkedSentences());
 		}
 
 		String fullPrompt = """
@@ -62,8 +61,6 @@ public class ReviewerAgent {
 		String reviewJson = powerfulModel.chat(fullPrompt);
 		String cleaned = stripMarkdownFences(reviewJson);
 		cleaned = attachGroundingAudit(cleaned, audit.jsonFragment());
-		log.info("Reviewer Agent: review complete");
-
 		String verdict = extractVerdict(cleaned);
 		double score = extractOverallScore(cleaned);
 		if (audit.unsupportedCount() >= 2 && "PASS".equals(verdict)) {

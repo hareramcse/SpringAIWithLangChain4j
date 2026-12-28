@@ -57,7 +57,7 @@ public class SubQuestionResearchTool {
 	public SubQuestionAnswer answerSubquestion(String subQuestion, AdvancedRagService ragService) {
 		List<TextSegment> segments = ragService.retrieve(subQuestion);
 		if (segments == null || segments.isEmpty()) {
-			log.info("answer_subquestion: abstain (no chunks) for '{}'", subQuestion);
+			log.debug("answer_subquestion abstain '{}'", subQuestion);
 			return new SubQuestionAnswer(subQuestion, true, List.of(), "");
 		}
 		List<String> ids = new ArrayList<>();

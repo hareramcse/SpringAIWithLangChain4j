@@ -45,7 +45,7 @@ public class CorrectiveRagQueryBuilder {
 		if (!StringUtils.hasText(query) || query.length() > 500) {
 			query = originalQuestion;
 		}
-		log.info("Corrective RAG retrieval query: '{}'", query);
+		log.debug("corrective_rag built query len={}", query.length());
 		return query;
 	}
 }

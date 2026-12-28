@@ -55,6 +55,9 @@ management:
 logging:
   level:
     root: INFO
-    com.hs.research: DEBUG
-    dev.langchain4j: DEBUG
+    # Pipeline: INFO = one line per agent step; DEBUG adds routes + LLM-adjacent detail
+    com.hs.research.agents: INFO
+    com.hs.research.agents.graph: DEBUG
+    com.hs.research.agents.service.impl.OrchestratorServiceImpl: DEBUG
+    dev.langchain4j: WARN
     org.bsc.langgraph4j: INFO

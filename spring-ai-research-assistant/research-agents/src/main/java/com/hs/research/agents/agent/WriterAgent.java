@@ -47,14 +47,12 @@ public class WriterAgent {
 			String knowledgeBaseContext,
 			List<String> chunkIds,
 			List<String> abstainedSubQuestions) {
-		log.info("Writer Agent: generating report from research brief ({} chars)", researchBrief.length());
-
 		FilledSlots slots = claimSlotFillTool.fillSlots(chunkIds, knowledgeBaseContext, abstainedSubQuestions);
 		String slotBlock = claimSlotFillTool.formatForWriter(slots);
 		String fullPrompt = buildReportPrompt(researchBrief, knowledgeBaseContext) + "\n\n" + slotBlock;
 
 		String report = powerfulModel.chat(fullPrompt);
-		log.info("Writer Agent: report generated ({} chars)", report.length());
+		log.debug("writer draft {} chars", report.length());
 		return stripMarkdownFences(report);
 	}
 
@@ -67,7 +65,7 @@ public class WriterAgent {
 	 * @return a revised JSON report string
 	 */
 	public String reviseReport(String originalReport, String reviewFeedback, String knowledgeBaseContext) {
-		log.info("Writer Agent: revising report based on reviewer feedback");
+		log.debug("writer revision pass");
 
 		String revisionPrompt = """
 				%s
@@ -83,7 +81,7 @@ public class WriterAgent {
 				buildPromptHeader(knowledgeBaseContext), originalReport, reviewFeedback);
 
 		String revised = powerfulModel.chat(revisionPrompt);
-		log.info("Writer Agent: revision complete ({} chars)", revised.length());
+		log.debug("writer revision {} chars", revised.length());
 		return stripMarkdownFences(revised);
 	}
 

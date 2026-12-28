@@ -63,7 +63,7 @@ public class ResearcherAgent {
 	 * Corrective RAG: retrieve with a reformulated query, synthesize brief for the original question.
 	 */
 	public ResearchResult researchWithRetrievalQuery(String originalQuestion, String retrievalQuery) {
-		log.info("Researcher Agent: retrieval query='{}' (question='{}')", retrievalQuery, originalQuestion);
+		log.debug("researcher retrieval='{}' question='{}'", retrievalQuery, originalQuestion);
 
 		if (retrievalQuery.equals(originalQuestion)) {
 			return researchWithSubQuestionTool(originalQuestion);
@@ -72,7 +72,7 @@ public class ResearcherAgent {
 		List<TextSegment> retrievedSegments = mergeRetrieval(retrievalQuery, originalQuestion);
 
 		if (retrievedSegments.isEmpty()) {
-			log.warn("Researcher Agent: no relevant documents found");
+			log.warn("researcher no documents for retrieval='{}'", retrievalQuery);
 			return insufficientResult(
 					"No relevant information found in the knowledge base for this question.");
 		}
@@ -93,10 +93,8 @@ public class ResearcherAgent {
 				%s""".formatted(promptHead, context, originalQuestion);
 
 		String researchBrief = powerfulModel.chat(fullPrompt);
-		log.info("Researcher Agent: completed research brief ({} chars)", researchBrief.length());
-
 		if (strictKnowledgeBaseOnly && KnowledgeBaseGrounding.isInsufficient(researchBrief)) {
-			log.warn("Researcher Agent: primary brief insufficient — retrying extractive summary from chunks");
+			log.debug("researcher brief insufficient — extractive retry");
 			researchBrief = extractiveBriefFromContext(context, originalQuestion);
 			if (KnowledgeBaseGrounding.isInsufficient(researchBrief)) {
 				return insufficientResult(
@@ -115,7 +113,7 @@ public class ResearcherAgent {
 	}
 
 	private ResearchResult researchWithSubQuestionTool(String originalQuestion) {
-		log.info("Researcher Agent: tool answer_subquestion for '{}'", originalQuestion);
+		log.debug("researcher tool answer_subquestion");
 		GatheredEvidence gathered = subQuestionResearchTool.gather(originalQuestion, ragService);
 		if (gathered.allAbstain()) {
 			return insufficientResult("No relevant information found in the knowledge base for this question.");

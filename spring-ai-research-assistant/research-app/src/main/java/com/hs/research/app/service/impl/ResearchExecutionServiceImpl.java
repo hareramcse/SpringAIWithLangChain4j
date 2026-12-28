@@ -56,13 +56,12 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 			String runId,
 			String graphThreadId,
 			boolean resumeGraph) {
-		log.info("Research execution for: '{}'", question);
 		UsageSnapshot usageBefore = costTracker.snapshot();
 		notify(runId, "GUARDRAILS");
 
 		InputGuardrailResult guardrailResult = guardrailChain.processInput(question);
 		if (guardrailResult.blocked()) {
-			log.warn("Request blocked by guardrails: {}", guardrailResult.blockReason().reason());
+			log.warn("guardrails blocked: {}", guardrailResult.blockReason().reason());
 			return blocked(guardrailResult.blockReason().reason(), usageBefore);
 		}
 		String safeQuestion = guardrailResult.processedInput();
@@ -72,7 +71,7 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 			notify(runId, "CACHE");
 			Optional<CachedResearchPayload> cached = cacheService.lookup(safeQuestion);
 			if (cached.isPresent()) {
-				log.info("Returning cached research payload");
+				log.info("cache hit");
 				CachedResearchPayload hit = cached.get();
 				RunUsage usage = CostTracker.delta(usageBefore, costTracker.snapshot());
 				String model = modelRouter.getRoutedModelName(safeQuestion);
@@ -93,7 +92,7 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 
 		String selectedModel = modelRouter.getRoutedModelName(safeQuestion);
 		double complexity = modelRouter.scoreComplexity(safeQuestion);
-		log.info("Model routed: {} (complexity: {})", selectedModel, String.format("%.2f", complexity));
+		log.debug("model={} complexity={}", selectedModel, String.format("%.2f", complexity));
 
 		OrchestratorResult result = orchestratorService.execute(
 				safeQuestion, runId, graphThreadId, resumeGraph);

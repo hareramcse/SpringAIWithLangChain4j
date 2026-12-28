@@ -17,6 +17,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.hs.research.agents.graph.GraphThreadIds;
 import com.hs.research.agents.service.DocumentIngestionService;
+import com.hs.research.agents.support.PipelineLog;
 import com.hs.research.app.service.ResearchExecutionService;
 import com.hs.research.app.service.ResearchRunRegistry;
 import com.hs.research.app.stream.ResearchRunStreamHub;
@@ -63,7 +64,7 @@ public class ResearchController {
 	@Operation(summary = "Run full research pipeline (synchronous)")
 	@PostMapping
 	public ResponseEntity<ResearchResponse> research(@Valid @RequestBody ResearchRequest request) {
-		log.info("Research request received: '{}'", request.question());
+		log.info("research sync question='{}'", PipelineLog.clip(request.question(), 100));
 		ResearchResponse body = researchExecutionService.execute(
 				request.question(), request.skipCache(), null, null);
 		return ResponseEntity.ok(body);
@@ -73,6 +74,7 @@ public class ResearchController {
 	@PostMapping("/runs")
 	public ResponseEntity<ResearchRunAccepted> startResearchRun(@Valid @RequestBody ResearchRequest request) {
 		String runId = runRegistry.create();
+		log.info("{}queued question='{}'", PipelineLog.prefix(runId), PipelineLog.clip(request.question(), 100));
 		researchRunExecutor.execute(() -> {
 			try {
 				String graphThread = GraphThreadIds.researchRun(runId);
@@ -84,7 +86,7 @@ public class ResearchController {
 					runRegistry.complete(runId, response);
 				}
 			} catch (Exception e) {
-				log.error("Research run {} failed", runId, e);
+				log.error("{}failed: {}", PipelineLog.prefix(runId), e.getMessage(), e);
 				runRegistry.fail(runId, e.getMessage() != null ? e.getMessage() : "Research failed");
 			}
 		});

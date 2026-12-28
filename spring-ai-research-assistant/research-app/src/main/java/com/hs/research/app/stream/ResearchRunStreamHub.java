@@ -69,7 +69,7 @@ public class ResearchRunStreamHub implements RunEventPublisher {
 		try {
 			json = JSON.writeValueAsString(event);
 		} catch (JsonProcessingException e) {
-			log.warn("Could not serialize run event: {}", e.getMessage());
+			log.debug("SSE serialize skip: {}", e.getMessage());
 			return;
 		}
 		List<SseEmitter> list = subscribers.get(runId);
