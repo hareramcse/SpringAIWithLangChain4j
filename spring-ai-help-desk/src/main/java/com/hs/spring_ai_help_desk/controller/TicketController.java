@@ -25,14 +25,15 @@ import com.hs.spring_ai_help_desk.exception.TicketNotFoundException;
 import com.hs.spring_ai_help_desk.service.TicketService;
 
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
-
 @RestController
 @RequestMapping("/api/tickets")
-@RequiredArgsConstructor
 public class TicketController {
 
 	private final TicketService ticketService;
+
+	public TicketController(TicketService ticketService) {
+		this.ticketService = ticketService;
+	}
 
 	@GetMapping
 	public ResponseEntity<Page<TicketResponse>> getAllTickets(@PageableDefault(size = 20) Pageable pageable) {
@@ -75,13 +76,13 @@ public class TicketController {
 			throw new TicketNotFoundException("Ticket not found with ID: " + id);
 		}
 		try {
-			Status newStatus = Status.valueOf(request.getStatus().toUpperCase().trim());
+			Status newStatus = Status.valueOf(request.status().toUpperCase().trim());
 			ticket.setStatus(newStatus);
 			Ticket updated = ticketService.updateTicket(ticket);
 			return ResponseEntity.ok(TicketResponse.from(updated));
 		} catch (IllegalArgumentException e) {
 			throw new InvalidStatusException(
-					"Invalid status: '" + request.getStatus() + "'. Valid values: OPEN, IN_PROGRESS, RESOLVED, CLOSED");
+					"Invalid status: '" + request.status() + "'. Valid values: OPEN, IN_PROGRESS, RESOLVED, CLOSED");
 		}
 	}
 

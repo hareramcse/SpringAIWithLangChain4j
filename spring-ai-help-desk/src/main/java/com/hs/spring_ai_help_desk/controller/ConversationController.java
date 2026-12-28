@@ -12,14 +12,16 @@ import org.springframework.web.bind.annotation.RestController;
 import com.hs.spring_ai_help_desk.service.ConversationService;
 
 import dev.langchain4j.data.message.ChatMessage;
-import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/conversations")
-@RequiredArgsConstructor
 public class ConversationController {
 
 	private final ConversationService conversationService;
+
+	public ConversationController(ConversationService conversationService) {
+		this.conversationService = conversationService;
+	}
 
 	@GetMapping
 	public ResponseEntity<List<String>> getAllConversationIds() {

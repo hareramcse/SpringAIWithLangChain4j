@@ -7,8 +7,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -43,17 +44,28 @@ public class KnowledgeBaseService {
 
 	private final DocumentSplitter splitter = DocumentSplitters.recursive(500, 50);
 
+	private final boolean loadKnowledgeOnStartup;
+
 	public KnowledgeBaseService(
 			EmbeddingStore<TextSegment> embeddingStore,
 			EmbeddingModel embeddingModel,
-			ContentRetriever contentRetriever) {
+			ContentRetriever contentRetriever,
+			@Value("${app.helpdesk.load-knowledge-on-startup:true}") boolean loadKnowledgeOnStartup) {
 		this.embeddingStore = embeddingStore;
 		this.embeddingModel = embeddingModel;
 		this.contentRetriever = contentRetriever;
+		this.loadKnowledgeOnStartup = loadKnowledgeOnStartup;
 	}
 
 	@EventListener(ApplicationReadyEvent.class)
-	@ConditionalOnProperty(name = "app.helpdesk.load-knowledge-on-startup", havingValue = "true", matchIfMissing = true)
+	@Profile("!test")
+	public void onApplicationReadyLoadKnowledgeBase() {
+		if (!loadKnowledgeOnStartup) {
+			return;
+		}
+		loadDefaultKnowledgeBase();
+	}
+
 	public void loadDefaultKnowledgeBase() {
 		if (hasExistingData()) {
 			log.info("Knowledge base already contains data, skipping initial load.");

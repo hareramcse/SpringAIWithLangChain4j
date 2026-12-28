@@ -3,6 +3,8 @@ package com.hs.spring_ai_help_desk.tools;
 import java.time.Instant;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import com.hs.spring_ai_help_desk.entity.Priority;
@@ -12,15 +14,17 @@ import com.hs.spring_ai_help_desk.service.TicketService;
 
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
-@Slf4j
 @Component
-@RequiredArgsConstructor
 public class TicketDatabaseTool {
 
+	private static final Logger log = LoggerFactory.getLogger(TicketDatabaseTool.class);
+
 	private final TicketService ticketService;
+
+	public TicketDatabaseTool(TicketService ticketService) {
+		this.ticketService = ticketService;
+	}
 
 	@Tool("Create a new help desk ticket in the database. Returns the created ticket or an error message.")
 	public String createTicket(
@@ -32,23 +36,24 @@ public class TicketDatabaseTool {
 		try {
 			Priority ticketPriority = Priority.valueOf(priority.toUpperCase().trim());
 
-			Ticket ticket = Ticket.builder()
-					.summary(summary)
-					.description(description)
-					.priority(ticketPriority)
-					.category(category)
-					.email(email)
-					.status(Status.OPEN)
-					.build();
+			Ticket ticket = new Ticket();
+			ticket.setSummary(summary);
+			ticket.setDescription(description);
+			ticket.setPriority(ticketPriority);
+			ticket.setCategory(category);
+			ticket.setEmail(email);
+			ticket.setStatus(Status.OPEN);
 
 			log.debug("Creating ticket: {}", ticket);
 			Ticket saved = ticketService.createTicket(ticket);
 			return String.format("Ticket created successfully. Reference: %s, ID: %s, Summary: %s, Priority: %s, Status: %s",
 					saved.getReferenceNumber(), saved.getId(), saved.getSummary(), saved.getPriority(), saved.getStatus());
-		} catch (IllegalArgumentException e) {
+		}
+		catch (IllegalArgumentException e) {
 			log.error("Invalid priority value: {}", priority, e);
 			return "ERROR: Invalid priority '" + priority + "'. Valid values are: LOW, MEDIUM, HIGH, URGENT.";
-		} catch (Exception e) {
+		}
+		catch (Exception e) {
 			log.error("Failed to create ticket", e);
 			return "ERROR: Failed to create ticket — " + e.getMessage();
 		}
@@ -92,7 +97,8 @@ public class TicketDatabaseTool {
 			ticket.setStatus(newStatus);
 			Ticket updated = ticketService.updateTicket(ticket);
 			return String.format("Ticket %s status updated to %s.", updated.getReferenceNumber(), updated.getStatus());
-		} catch (IllegalArgumentException e) {
+		}
+		catch (IllegalArgumentException e) {
 			return "ERROR: Invalid status '" + status + "'. Valid values are: OPEN, IN_PROGRESS, RESOLVED, CLOSED.";
 		}
 	}

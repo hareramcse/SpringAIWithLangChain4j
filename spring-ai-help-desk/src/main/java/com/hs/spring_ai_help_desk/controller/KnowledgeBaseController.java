@@ -16,14 +16,16 @@ import com.hs.spring_ai_help_desk.dto.IngestTextRequest;
 import com.hs.spring_ai_help_desk.service.KnowledgeBaseService;
 
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/knowledge-base")
-@RequiredArgsConstructor
 public class KnowledgeBaseController {
 
 	private final KnowledgeBaseService knowledgeBaseService;
+
+	public KnowledgeBaseController(KnowledgeBaseService knowledgeBaseService) {
+		this.knowledgeBaseService = knowledgeBaseService;
+	}
 
 	@GetMapping("/search")
 	public ResponseEntity<Map<String, Object>> search(
@@ -37,9 +39,9 @@ public class KnowledgeBaseController {
 
 	@PostMapping("/ingest/text")
 	public ResponseEntity<Map<String, Object>> ingestText(@Valid @RequestBody IngestTextRequest request) {
-		var segments = knowledgeBaseService.ingestText(request.getContent(), request.getSourceName());
+		var segments = knowledgeBaseService.ingestText(request.content(), request.sourceName());
 		return ResponseEntity.ok(Map.of(
-				"source", request.getSourceName(),
+				"source", request.sourceName(),
 				"segmentsCreated", segments.size(),
 				"message", "Text ingested successfully"));
 	}
