@@ -4,11 +4,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
+import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.ChatModel;
@@ -18,68 +18,70 @@ import dev.langchain4j.model.input.PromptTemplate;
 @Service
 public class ChatServiceImpl implements ChatService {
 
-	@Value("classpath:/prompts/user-message.st")
-	private Resource userMessageResource;
+	private static final String CODING_EXPERT_PROMPT = """
+			As an expert in coding and programming. Always write programs in Java. \
+			Now reply for this question: {{query}}
+			""";
 
-	@Value("classpath:/prompts/system-message.st")
-	private Resource systemMessageResource;
+	private static final String TECH_QUESTION_PROMPT = """
+			What is {{techName}}? Tell me also about {{techExample}}.
+			""";
 
-	@Autowired
-	private ChatModel chatModel;
+	private final ChatModel chatModel;
+	private final String systemMessageText;
+	private final PromptTemplate userMessageTemplate;
+
+	public ChatServiceImpl(
+			ChatModel chatModel,
+			@Value("classpath:/prompts/system-message.st") Resource systemMessageResource,
+			@Value("classpath:/prompts/user-message.st") Resource userMessageResource) throws IOException {
+		this.chatModel = chatModel;
+		this.systemMessageText = systemMessageResource.getContentAsString(StandardCharsets.UTF_8);
+		this.userMessageTemplate = PromptTemplate.from(
+				userMessageResource.getContentAsString(StandardCharsets.UTF_8));
+	}
 
 	@Override
 	public String chat(String query) {
-		PromptTemplate promptTemplate = PromptTemplate.from(
-				"As an expert in coding and programing. Always write program in java . Now reply for this question: {{query}}");
-		String promptText = promptTemplate.apply(Map.of("query", query)).text();
+		String promptText = PromptTemplate.from(CODING_EXPERT_PROMPT)
+				.apply(Map.of("query", query))
+				.text();
 		return chatModel.chat(promptText);
 	}
 
 	@Override
 	public String userTemplateChat(String query) {
-		return chatModel.chat(
-				ChatRequest.builder()
-						.messages(
-								new SystemMessage("As an expert in cricket."),
-								new UserMessage(query))
-						.build())
-				.aiMessage().text();
+		return chat(
+				SystemMessage.from("As an expert in cricket."),
+				UserMessage.from(query));
 	}
 
 	@Override
 	public String chatTemplate() {
-		SystemMessage systemMsg = new SystemMessage(
-				"You are a helpful coding assistant. You are an expert in coding.");
+		String userText = PromptTemplate.from(TECH_QUESTION_PROMPT)
+				.apply(Map.of("techName", "Spring", "techExample", "spring exception"))
+				.text();
 
-		PromptTemplate userTemplate = PromptTemplate.from(
-				"What is {{techName}}? tell me also about {{techExample}}");
-		String userText = userTemplate.apply(
-				Map.of("techName", "Spring", "techExample", "spring exception")).text();
-
-		return chatModel.chat(
-				ChatRequest.builder()
-						.messages(systemMsg, new UserMessage(userText))
-						.build())
-				.aiMessage().text();
+		return chat(
+				SystemMessage.from("You are a helpful coding assistant. You are an expert in coding."),
+				UserMessage.from(userText));
 	}
 
 	@Override
 	public String chatResourceTemplate() {
-		try {
-			String systemText = systemMessageResource.getContentAsString(StandardCharsets.UTF_8);
-			String userTemplateText = userMessageResource.getContentAsString(StandardCharsets.UTF_8);
+		String userText = userMessageTemplate
+				.apply(Map.of("concept", "Python iteration"))
+				.text();
 
-			PromptTemplate userTemplate = PromptTemplate.from(userTemplateText);
-			String userText = userTemplate.apply(Map.of("concept", "Python iteration")).text();
+		return chat(
+				SystemMessage.from(systemMessageText),
+				UserMessage.from(userText));
+	}
 
-			return chatModel.chat(
-					ChatRequest.builder()
-							.messages(new SystemMessage(systemText), new UserMessage(userText))
-							.build())
-					.aiMessage().text();
-		} catch (IOException e) {
-			throw new RuntimeException("Failed to read prompt resources", e);
-		}
+	private String chat(ChatMessage... messages) {
+		return chatModel.chat(ChatRequest.builder().messages(messages).build())
+				.aiMessage()
+				.text();
 	}
 
 }
