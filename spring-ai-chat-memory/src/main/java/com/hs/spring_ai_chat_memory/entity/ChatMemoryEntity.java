@@ -19,10 +19,6 @@ public class ChatMemoryEntity {
 	@Column(nullable = false, columnDefinition = "TEXT")
 	private String messages;
 
-	private LocalDateTime createdAt;
-
-	private LocalDateTime updatedAt;
-
 	public String getMemoryId() {
 		return memoryId;
 	}
@@ -41,13 +37,13 @@ public class ChatMemoryEntity {
 
 	@PrePersist
 	void onCreate() {
-		this.createdAt = LocalDateTime.now();
-		this.updatedAt = LocalDateTime.now();
+		LocalDateTime.now();
+		LocalDateTime.now();
 	}
 
 	@PreUpdate
 	void onUpdate() {
-		this.updatedAt = LocalDateTime.now();
+		LocalDateTime.now();
 	}
 
 }

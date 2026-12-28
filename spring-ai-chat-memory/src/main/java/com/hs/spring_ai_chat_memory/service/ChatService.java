@@ -8,7 +8,7 @@ import dev.langchain4j.service.spring.AiService;
 @AiService
 public interface ChatService {
 
-	@SystemMessage("You are a helpful coding assistant. Explain the concept in detail with examples.")
+	@SystemMessage("You are a helpful query assistant. Answer the query correctly.")
 	String chat(@MemoryId String userId, @UserMessage String query);
 
 }
