@@ -9,6 +9,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -27,6 +30,8 @@ import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 
 public final class HybridPgVectorContentRetriever implements ContentRetriever {
+
+	private static final Logger log = LoggerFactory.getLogger(HybridPgVectorContentRetriever.class);
 
 	private static final Pattern SQL_IDENTIFIER = Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_]*$");
 
@@ -95,23 +100,29 @@ public final class HybridPgVectorContentRetriever implements ContentRetriever {
 	}
 
 	private List<Content> searchKeyword(String queryText, int rowLimit) {
-		String sql = buildRankedFullTextSearchSql();
-		return jdbcTemplate.query(
-				sql,
-				(rs, rowNum) -> {
-					String text = rs.getString("text");
-					if (text == null || text.isBlank()) {
-						return null;
-					}
-					Metadata meta = parseMetadataFromRow(rs);
-					return Content.from(TextSegment.from(text, meta));
-				},
-				queryText,
-				queryText,
-				rowLimit)
-				.stream()
-				.filter(Objects::nonNull)
-				.toList();
+		try {
+			String sql = buildRankedFullTextSearchSql();
+			return jdbcTemplate.query(
+					sql,
+					(rs, rowNum) -> {
+						String text = rs.getString("text");
+						if (text == null || text.isBlank()) {
+							return null;
+						}
+						Metadata meta = parseMetadataFromRow(rs);
+						return Content.from(TextSegment.from(text, meta));
+					},
+					queryText,
+					queryText,
+					rowLimit)
+					.stream()
+					.filter(Objects::nonNull)
+					.toList();
+		}
+		catch (DataAccessException e) {
+			log.warn("Keyword FTS search failed (run Flyway migrations for text_tsv?): {}", e.getMessage());
+			return List.of();
+		}
 	}
 
 	static List<Content> mergeDistinctChunkTextPreservingVectorFirst(List<Content> vectorMatches,

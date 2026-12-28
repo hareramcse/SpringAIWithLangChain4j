@@ -26,7 +26,7 @@ public class ChatController {
 		this.responsePostGuardrail = responsePostGuardrail;
 	}
 
-	@PostMapping(value = "/chat", consumes = MediaType.TEXT_PLAIN_VALUE, produces = MediaType.TEXT_PLAIN_VALUE)
+	@PostMapping(value = "/chat", produces = MediaType.TEXT_PLAIN_VALUE)
 	public ResponseEntity<String> chat(@RequestBody String userQuery) {
 		queryEntryGuardrail.validate(userQuery);
 		String reply = chatService.chat(userQuery);
