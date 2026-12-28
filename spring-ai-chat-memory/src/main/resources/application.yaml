@@ -2,7 +2,7 @@ spring:
   application:
     name: spring-ai-chat-memory
   datasource:
-    url: jdbc:postgresql://localhost:5432/chat_memory
+    url: jdbc:postgresql://localhost:5432/postgres
     username: postgres
     password: password
   jpa:
