@@ -1,7 +1,7 @@
 package com.hs.research.common.dto;
 
 /**
- * Output from the main research endpoint ({@code POST /api/research}).
+ * Output from the research pipeline (async runs, with-document, workflow).
  *
  * @param status             COMPLETED, PARTIAL, CACHED, BLOCKED, MODERATED, AWAITING_APPROVAL, or NO_DATA
  * @param report             the final report (null if blocked/no data)

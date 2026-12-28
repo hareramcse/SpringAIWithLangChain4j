@@ -74,7 +74,7 @@
       <div class="card">
         <h2>LangGraph4j research pipeline</h2>
         <p>
-          After guardrails and optional semantic cache, <code>POST /api/research</code> (or workflow runs) executes a
+          After guardrails and optional semantic cache, <code>POST /api/research/runs</code> (or workflow runs) executes a
           compiled graph in <code>research-agents</code>:
         </p>
         <div class="flow">
@@ -286,7 +286,6 @@
         <h2>API areas (summary)</h2>
         <h3>Research &amp; workflow</h3>
         <ul>
-          <li><code>POST /api/research</code> — synchronous full pipeline (JSON: <code>question</code>, <code>skipCache</code>)</li>
           <li><code>POST /api/research/runs</code> — async run; poll <code>GET /api/research/runs/{runId}</code>;
             stream <code>GET /api/research/runs/{runId}/events</code> (SSE)</li>
           <li><code>POST /api/conversation/workflow/{workflowId}</code> — follow-up chat on graph checkpoint state</li>
@@ -294,7 +293,6 @@
           <li><code>POST /api/workflow/runs</code> — start durable workflow (returns <code>workflowId</code>, <code>runId</code>)</li>
           <li><code>POST /api/workflow/{id}/resume-run</code> — resume interrupted workflow (checkpoint-aware)</li>
           <li><code>GET /api/workflow/{id}</code> — workflow row; <code>GET /api/workflow/{id}/audit</code> — agent audit trail</li>
-          <li><code>POST /api/workflow/start</code>, <code>POST /api/workflow/{id}/resume</code> — deprecated aliases (same 202 async as <code>/runs</code>)</li>
           <li><code>GET /api/approvals</code>, <code>GET /api/approvals/{pipelineId}</code> — HITL queue</li>
           <li><code>POST /api/approvals/{pipelineId}/decide</code> — body <code>{ "approved": true|false, "feedback": "..." }</code>;
             resumes LangGraph when <code>graphThreadId</code> is set</li>
@@ -303,7 +301,7 @@
         <ul>
           <li><code>POST /api/documents/upload</code> — file ingest to pgvector</li>
           <li><code>POST /api/documents/ingest-text</code> — raw text ingest</li>
-          <li><code>GET /api/data/index-health</code> — embedding index health</li>
+          <li><code>GET /actuator/research</code> — index health, cache, LLM cost snapshot</li>
         </ul>
         <h3>Evaluation</h3>
         <ul>

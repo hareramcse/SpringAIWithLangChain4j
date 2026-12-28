@@ -1,8 +1,6 @@
 package com.hs.research.common.observability;
 
-/**
- * Hook points for pipeline / RAG / ingest metrics (implemented in research-app).
- */
+/** Pipeline metrics hooks (implemented in research-app). */
 public interface ResearchObservability {
 
 	ResearchObservability NOOP = new ResearchObservability() {};

@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Size;
 
 /**
  * Input for text ingestion endpoints ({@code POST /api/documents/ingest-text}
- * and {@code POST /api/data/ingest}).
+ * and {@code POST /api/documents/ingest-text}).
  *
  * @param text     the document text to ingest (min 10 chars)
  * @param source   a human-readable source name (e.g. "company-policies.txt")

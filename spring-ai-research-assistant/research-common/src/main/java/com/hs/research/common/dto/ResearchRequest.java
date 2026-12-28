@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * Input for the main research endpoint ({@code POST /api/research}).
+ * Input for async research ({@code POST /api/research/runs}).
  *
  * @param question  the research question (5-2000 characters)
  * @param skipCache if true, bypasses semantic cache and forces a fresh LLM call

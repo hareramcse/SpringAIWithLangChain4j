@@ -22,7 +22,7 @@ public class OpenApiConfig {
 								Multi-module Spring Boot service: LangGraph4j orchestrates Researcher → Writer → Reviewer;
 								LangChain4j + OpenAI for LLM/embeddings; PostgreSQL/pgvector for JPA and vectors.
 
-								Primary flow: POST /api/research (JSON) or POST /api/research/with-document (multipart file + optional question).
+								Primary flow: POST /api/research/runs (async + SSE) or POST /api/research/with-document (multipart ingest + run).
 
 								Workflow: checkpoints in PostgreSQL (langgraph4j); resume-run continues from the last graph node when a pending checkpoint exists.
 

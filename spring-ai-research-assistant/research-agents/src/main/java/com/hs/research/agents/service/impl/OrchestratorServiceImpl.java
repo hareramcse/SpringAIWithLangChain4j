@@ -91,7 +91,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 					resumed = true;
 					input = resumeInput(runId);
 					log.info("{}resume thread={} next={}",
-							PipelineLog.prefix(runId), graphThreadId, snapshot.get().next());
+							PipelineLog.prefix(runId), graphThreadId, snapshot.get().nextNodeId());
 				} else {
 					log.info("{}no checkpoint for thread={} — fresh run",
 							PipelineLog.prefix(runId), graphThreadId);
@@ -250,7 +250,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 	}
 
 	private static boolean hasPendingWork(StateSnapshot<ResearchPipelineState> snapshot) {
-		return snapshot != null && snapshot.next() != null && !snapshot.next().isEmpty();
+		return snapshot != null && StringUtils.hasText(snapshot.nextNodeId());
 	}
 
 	private static RunnableConfig runnableConfig(String graphThreadId) {

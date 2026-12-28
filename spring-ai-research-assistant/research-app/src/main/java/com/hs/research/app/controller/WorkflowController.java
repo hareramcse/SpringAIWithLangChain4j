@@ -60,24 +60,6 @@ public class WorkflowController {
 		return ResponseEntity.ok(workflowApplicationService.getAudit(id));
 	}
 
-	/** @deprecated Use {@code POST /runs} — same async durable pipeline. */
-	@PostMapping("/start")
-	public ResponseEntity<WorkflowRunAccepted> startWorkflowLegacy(@Valid @RequestBody WorkflowRunRequest request) {
-		return startWorkflowRun(request);
-	}
-
-	/** @deprecated Use {@code POST /{id}/resume-run}. */
-	@PostMapping("/{id}/resume")
-	public ResponseEntity<WorkflowRunAccepted> resumeWorkflowLegacy(@PathVariable Long id) {
-		return resumeWorkflowRun(id);
-	}
-
-	/** @deprecated Use {@code GET /{id}}. */
-	@GetMapping("/{id}/status")
-	public ResponseEntity<?> getStatusLegacy(@PathVariable Long id) {
-		return getWorkflow(id);
-	}
-
 	public record WorkflowRunRequest(@NotBlank String question, Boolean skipCache) {
 		public boolean effectiveSkipCache() {
 			return skipCache != null && skipCache;

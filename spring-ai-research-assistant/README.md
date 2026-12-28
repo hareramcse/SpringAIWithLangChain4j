@@ -41,7 +41,7 @@ With `development`, Spring can start **`docker-compose.yml`** for you (`DOCKER_C
 
 ## Research pipeline
 
-`POST /api/research` (or with-document upload) runs:
+`POST /api/research/runs` (or with-document upload) runs:
 
 1. Input guardrails  
 2. Optional semantic cache (`app.cache.enabled`; use `skipCache: true` in the UI after new uploads)  
@@ -64,12 +64,12 @@ Full narrative (console, loops, config): **[docs.html](research-app/src/main/res
 
 | Area | Endpoints |
 |------|-----------|
-| Research | `POST /api/research`, `POST /api/research/runs`, `GET /api/research/runs/{runId}`, `POST /api/research/with-document` |
-| Knowledge | `POST /api/documents/upload`, `POST /api/documents/ingest-text`, `GET /api/data/index-health` |
+| Research | `POST /api/research/runs`, `GET /api/research/runs/{runId}`, `GET /api/research/runs/{runId}/events`, `POST /api/research/with-document` |
+| Knowledge | `POST /api/documents/upload`, `POST /api/documents/ingest-text` |
 | Workflow / HITL | `POST /api/workflow/runs`, `POST /api/workflow/{id}/resume-run`, `GET /api/workflow/{id}/audit`, `GET|POST /api/approvals/*` |
 | Evaluation | `POST /api/eval/run` |
 | Conversation | `POST /api/conversation` (follow-up chat with memory) |
-| Ops (optional `X-API-Key`) | `GET /api/admin/costs`, `/cache/stats`, `/traces` |
+| Ops | `GET /actuator/health`, `/actuator/research`, `/actuator/prometheus`; with `X-API-Key`: `/api/admin/costs`, `/cache/stats`, `/traces` |
 
 Details: [docs.html](research-app/src/main/resources/static/docs.html).
 
@@ -88,9 +88,10 @@ Details: [docs.html](research-app/src/main/resources/static/docs.html).
 ## Example
 
 ```bash
-curl -s -X POST http://localhost:8080/api/research \
+curl -s -X POST http://localhost:8080/api/research/runs \
   -H "Content-Type: application/json" \
   -d '{"question":"What is retrieval-augmented generation?","skipCache":true}'
+# poll GET /api/research/runs/{runId}
 ```
 
 ## Production notes

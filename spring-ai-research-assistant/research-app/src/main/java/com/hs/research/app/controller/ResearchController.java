@@ -62,15 +62,6 @@ public class ResearchController {
 		this.researchRunExecutor = researchRunExecutor;
 	}
 
-	@Operation(summary = "Run full research pipeline (synchronous)")
-	@PostMapping
-	public ResponseEntity<ResearchResponse> research(@Valid @RequestBody ResearchRequest request) {
-		log.info("research sync question='{}'", PipelineLog.clip(request.question(), 100));
-		ResearchResponse body = researchExecutionService.execute(
-				ResearchRunOptions.of(request.question(), request.skipCache()));
-		return ResponseEntity.ok(body);
-	}
-
 	@Operation(summary = "Start research pipeline (poll /runs/{runId} for live agent phase)")
 	@PostMapping("/runs")
 	public ResponseEntity<ResearchRunAccepted> startResearchRun(@Valid @RequestBody ResearchRequest request) {
