@@ -2,6 +2,7 @@ package com.hs.spring_ai_rag.evaluation;
 
 import java.io.IOException;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
@@ -11,19 +12,23 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hs.spring_ai_rag.service.ChatService;
 
-import lombok.RequiredArgsConstructor;
-
 @Component
 @Profile("eval")
 @Order(200)
-@RequiredArgsConstructor
 public class RagOfflineEvaluationRunner implements CommandLineRunner {
 
 	private final ChatService chatService;
 	private final ObjectMapper objectMapper;
+	private final Resource goldenDataset;
 
-	@org.springframework.beans.factory.annotation.Value("classpath:evaluation/golden-eval.json")
-	private Resource goldenDataset;
+	public RagOfflineEvaluationRunner(
+			ChatService chatService,
+			ObjectMapper objectMapper,
+			@Value("classpath:evaluation/golden-eval.json") Resource goldenDataset) {
+		this.chatService = chatService;
+		this.objectMapper = objectMapper;
+		this.goldenDataset = goldenDataset;
+	}
 
 	@Override
 	public void run(String... args) throws Exception {
@@ -33,7 +38,8 @@ public class RagOfflineEvaluationRunner implements CommandLineRunner {
 			try {
 				String answer = chatService.chat(c.question());
 				assertExpectations(c, answer);
-			} catch (AssertionError | Exception e) {
+			}
+			catch (AssertionError | Exception e) {
 				failed++;
 			}
 		}

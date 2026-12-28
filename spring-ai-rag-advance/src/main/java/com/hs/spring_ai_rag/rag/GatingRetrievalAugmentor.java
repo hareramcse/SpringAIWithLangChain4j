@@ -9,13 +9,16 @@ import dev.langchain4j.rag.AugmentationResult;
 import dev.langchain4j.rag.RetrievalAugmentor;
 import dev.langchain4j.rag.content.Content;
 import dev.langchain4j.rag.content.ContentMetadata;
-import lombok.RequiredArgsConstructor;
 
-@RequiredArgsConstructor
 public final class GatingRetrievalAugmentor implements RetrievalAugmentor {
 
 	private final RetrievalAugmentor delegate;
 	private final AppRagProperties rag;
+
+	public GatingRetrievalAugmentor(RetrievalAugmentor delegate, AppRagProperties rag) {
+		this.delegate = delegate;
+		this.rag = rag;
+	}
 
 	@Override
 	public AugmentationResult augment(AugmentationRequest request) {

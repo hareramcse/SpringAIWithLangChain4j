@@ -10,10 +10,8 @@ import org.springframework.stereotype.Component;
 import com.hs.spring_ai_rag.config.AppChatSafetyProperties;
 
 import dev.langchain4j.model.chat.ChatModel;
-import lombok.RequiredArgsConstructor;
 
 @Component
-@RequiredArgsConstructor
 public final class ResponsePostGuardrail {
 
 	private static final List<Pattern> DEFAULT_RESPONSE_BLOCKED = List.of(
@@ -24,14 +22,19 @@ public final class ResponsePostGuardrail {
 	private final AppChatSafetyProperties props;
 	private final ChatModel chatModel;
 
+	public ResponsePostGuardrail(AppChatSafetyProperties props, ChatModel chatModel) {
+		this.props = props;
+		this.chatModel = chatModel;
+	}
+
 	public String validate(String userQuery, String assistantReply) {
-		if (!props.isEnabled()) {
+		if (!props.enabled()) {
 			return assistantReply;
 		}
 		if (assistantReply == null) {
 			return handleFailure();
 		}
-		if (assistantReply.length() > props.getMaxResponseChars()) {
+		if (assistantReply.length() > props.maxResponseChars()) {
 			return handleFailure();
 		}
 		for (Pattern p : mergeResponsePatterns()) {
@@ -39,7 +42,7 @@ public final class ResponsePostGuardrail {
 				return handleFailure();
 			}
 		}
-		if (props.isPostLlmJudgeEnabled() && !passesLlmGroundingJudge(userQuery, assistantReply)) {
+		if (props.postLlmJudgeEnabled() && !passesLlmGroundingJudge(userQuery, assistantReply)) {
 			return handleFailure();
 		}
 		return assistantReply;
@@ -47,7 +50,7 @@ public final class ResponsePostGuardrail {
 
 	private List<Pattern> mergeResponsePatterns() {
 		List<Pattern> out = new ArrayList<>(DEFAULT_RESPONSE_BLOCKED);
-		for (String raw : props.getExtraBlockedResponseRegexes()) {
+		for (String raw : props.extraBlockedResponseRegexes()) {
 			if (raw == null || raw.isBlank()) {
 				continue;
 			}
@@ -71,14 +74,15 @@ public final class ResponsePostGuardrail {
 				return false;
 			}
 			return firstLine.contains("SAFE");
-		} catch (Exception e) {
+		}
+		catch (Exception e) {
 			return false;
 		}
 	}
 
 	private String handleFailure() {
-		if (!props.isRejectUnsafeResponseWithError()) {
-			return props.getUnsafeResponseFallback();
+		if (!props.rejectUnsafeResponseWithError()) {
+			return props.unsafeResponseFallback();
 		}
 		throw new UnsafeResponseException("Rejected.");
 	}

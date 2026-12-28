@@ -25,12 +25,7 @@ import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.query.Query;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingStore;
-import lombok.RequiredArgsConstructor;
 
-/**
- * Hybrid retrieval (dense + FTS merge). Re-ranking runs in the aggregator when enabled.
- */
-@RequiredArgsConstructor
 public final class HybridPgVectorContentRetriever implements ContentRetriever {
 
 	private static final Pattern SQL_IDENTIFIER = Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_]*$");
@@ -45,8 +40,24 @@ public final class HybridPgVectorContentRetriever implements ContentRetriever {
 	private final ObjectMapper objectMapper;
 	private final AppPgVectorProperties pg;
 	private final AppRagProperties rag;
-	/** Cap on merged candidates passed to the aggregator (reranking candidate pool or final top-k when reranking off). */
 	private final int maxChunksToRetrieve;
+
+	public HybridPgVectorContentRetriever(
+			EmbeddingStore<TextSegment> embeddingStore,
+			EmbeddingModel embeddingModel,
+			JdbcTemplate jdbcTemplate,
+			ObjectMapper objectMapper,
+			AppPgVectorProperties pg,
+			AppRagProperties rag,
+			int maxChunksToRetrieve) {
+		this.embeddingStore = embeddingStore;
+		this.embeddingModel = embeddingModel;
+		this.jdbcTemplate = jdbcTemplate;
+		this.objectMapper = objectMapper;
+		this.pg = pg;
+		this.rag = rag;
+		this.maxChunksToRetrieve = maxChunksToRetrieve;
+	}
 
 	@Override
 	public List<Content> retrieve(Query query) {
@@ -59,8 +70,8 @@ public final class HybridPgVectorContentRetriever implements ContentRetriever {
 		Embedding questionEmbedding = embeddingModel.embed(queryText).content();
 		var retrievalSettings = rag.retrieval();
 
-		int vectorCap = Math.max(0, pg.getHybridVectorMaxResults());
-		int keywordCap = Math.max(0, pg.getHybridKeywordMaxResults());
+		int vectorCap = Math.max(0, pg.hybridVectorMaxResults());
+		int keywordCap = Math.max(0, pg.hybridKeywordMaxResults());
 
 		List<Content> vectorMatches = vectorCap > 0
 				? searchVector(questionEmbedding, vectorCap, retrievalSettings.minScore())
@@ -103,10 +114,6 @@ public final class HybridPgVectorContentRetriever implements ContentRetriever {
 				.toList();
 	}
 
-	/**
-	 * Concatenate vector then keyword hits and drop duplicate chunk bodies (same normalized text keeps first list’s
-	 * {@link Content}, typically dense).
-	 */
 	static List<Content> mergeDistinctChunkTextPreservingVectorFirst(List<Content> vectorMatches,
 			List<Content> keywordMatches) {
 		LinkedHashMap<String, Content> byNormalizedText = new LinkedHashMap<>();
@@ -124,9 +131,9 @@ public final class HybridPgVectorContentRetriever implements ContentRetriever {
 	}
 
 	private void assertSafeDynamicSqlLiterals() {
-		requireSqlIdentifier("table", pg.getTable());
-		requireSqlIdentifier("tsv-column", pg.getTsvColumn());
-		requireRegconfig(pg.getTextSearchConfig());
+		requireSqlIdentifier("table", pg.table());
+		requireSqlIdentifier("tsv-column", pg.tsvColumn());
+		requireRegconfig(pg.textSearchConfig());
 	}
 
 	private static void requireSqlIdentifier(String name, String value) {
@@ -146,15 +153,15 @@ public final class HybridPgVectorContentRetriever implements ContentRetriever {
 	}
 
 	private String buildRankedFullTextSearchSql() {
-		String reg = pg.getTextSearchConfig().trim().toLowerCase(Locale.ROOT);
+		String reg = pg.textSearchConfig().trim().toLowerCase(Locale.ROOT);
 		return "SELECT text, metadata FROM "
-				+ pg.getTable()
+				+ pg.table()
 				+ " WHERE "
-				+ pg.getTsvColumn()
+				+ pg.tsvColumn()
 				+ " @@ plainto_tsquery('"
 				+ reg
 				+ "', ?) ORDER BY ts_rank_cd("
-				+ pg.getTsvColumn()
+				+ pg.tsvColumn()
 				+ ", plainto_tsquery('"
 				+ reg
 				+ "', ?)) DESC LIMIT ?";
@@ -168,7 +175,8 @@ public final class HybridPgVectorContentRetriever implements ContentRetriever {
 			}
 			Map<String, Object> map = objectMapper.readValue(json, new TypeReference<>() {});
 			return Metadata.from(map);
-		} catch (Exception e) {
+		}
+		catch (Exception e) {
 			return Metadata.from(Map.of());
 		}
 	}

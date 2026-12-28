@@ -50,8 +50,8 @@ public class AiConfig {
 
 	@Bean
 	public EmbeddingStore<TextSegment> embeddingStore(AppPgVectorProperties pg) {
-		return PgVectorEmbeddingStore.builder().host(pg.getHost()).port(pg.getPort()).database(pg.getDatabase())
-				.user(pg.getUser()).password(pg.getPassword()).table(pg.getTable()).dimension(pg.getDimension())
+		return PgVectorEmbeddingStore.builder().host(pg.host()).port(pg.port()).database(pg.database())
+				.user(pg.user()).password(pg.password()).table(pg.table()).dimension(pg.dimension())
 				.createTable(false).build();
 	}
 
@@ -62,7 +62,7 @@ public class AiConfig {
 		var retrievalSettings = rag.retrieval();
 		int maxChunksToRetrieve = rag.reranking().enabled() ? retrievalSettings.initialMaxResults()
 				: retrievalSettings.maxResults();
-		if (pg.isHybridRetrieval()) {
+		if (pg.hybridRetrieval()) {
 			return new HybridPgVectorContentRetriever(embeddingStore, embeddingModel, jdbcTemplate, objectMapper, pg,
 					rag, maxChunksToRetrieve);
 		}
@@ -77,7 +77,7 @@ public class AiConfig {
 
 	@Bean
 	public QueryTransformer queryTransformer(AppRagPipelineProperties pipeline) {
-		if (pipeline.isQueryNormalizationEnabled()) {
+		if (pipeline.queryNormalizationEnabled()) {
 			return new NormalizingQueryTransformer();
 		}
 		return new DefaultQueryTransformer();
@@ -86,8 +86,8 @@ public class AiConfig {
 	@Bean
 	public ContentInjector ragContentInjector(AppRagPipelineProperties pipeline) {
 		ContentInjector inner = new DefaultContentInjector();
-		if (pipeline.isContextCompressionEnabled()) {
-			return new CompressingContentInjector(inner, pipeline.getMaxInjectedContextChars());
+		if (pipeline.contextCompressionEnabled()) {
+			return new CompressingContentInjector(inner, pipeline.maxInjectedContextChars());
 		}
 		return inner;
 	}

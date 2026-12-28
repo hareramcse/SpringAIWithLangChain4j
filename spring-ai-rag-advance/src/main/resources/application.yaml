@@ -1,6 +1,6 @@
 spring:
     application:
-        name: spring-ai-rag
+        name: spring-ai-rag-advance
     # Primary datasource for Flyway + JdbcTemplate (same DB as LangChain4j pgvector; URLs mirror app.pgvector).
     datasource:
         url: jdbc:postgresql://${app.pgvector.host}:${app.pgvector.port}/${app.pgvector.database}

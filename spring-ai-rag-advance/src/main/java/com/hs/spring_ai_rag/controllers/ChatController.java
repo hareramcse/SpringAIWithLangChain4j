@@ -10,15 +10,21 @@ import com.hs.spring_ai_rag.safety.QueryEntryGuardrail;
 import com.hs.spring_ai_rag.safety.ResponsePostGuardrail;
 import com.hs.spring_ai_rag.service.ChatService;
 
-import lombok.RequiredArgsConstructor;
-
 @RestController
-@RequiredArgsConstructor
 public class ChatController {
 
 	private final ChatService chatService;
 	private final QueryEntryGuardrail queryEntryGuardrail;
 	private final ResponsePostGuardrail responsePostGuardrail;
+
+	public ChatController(
+			ChatService chatService,
+			QueryEntryGuardrail queryEntryGuardrail,
+			ResponsePostGuardrail responsePostGuardrail) {
+		this.chatService = chatService;
+		this.queryEntryGuardrail = queryEntryGuardrail;
+		this.responsePostGuardrail = responsePostGuardrail;
+	}
 
 	@PostMapping(value = "/chat", consumes = MediaType.TEXT_PLAIN_VALUE, produces = MediaType.TEXT_PLAIN_VALUE)
 	public ResponseEntity<String> chat(@RequestBody String userQuery) {

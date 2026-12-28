@@ -7,13 +7,16 @@ import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.rag.content.Content;
 import dev.langchain4j.rag.content.injector.ContentInjector;
-import lombok.RequiredArgsConstructor;
 
-@RequiredArgsConstructor
 public final class CompressingContentInjector implements ContentInjector {
 
 	private final ContentInjector delegate;
 	private final int maxInjectedContextChars;
+
+	public CompressingContentInjector(ContentInjector delegate, int maxInjectedContextChars) {
+		this.delegate = delegate;
+		this.maxInjectedContextChars = maxInjectedContextChars;
+	}
 
 	@Override
 	public ChatMessage inject(List<Content> contents, ChatMessage chatMessage) {

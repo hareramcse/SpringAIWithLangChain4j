@@ -8,10 +8,7 @@ import org.springframework.stereotype.Component;
 
 import com.hs.spring_ai_rag.config.AppChatSafetyProperties;
 
-import lombok.RequiredArgsConstructor;
-
 @Component
-@RequiredArgsConstructor
 public final class QueryEntryGuardrail {
 
 	private static final List<Pattern> DEFAULT_BLOCKED = List.of(
@@ -26,14 +23,18 @@ public final class QueryEntryGuardrail {
 
 	private final AppChatSafetyProperties props;
 
+	public QueryEntryGuardrail(AppChatSafetyProperties props) {
+		this.props = props;
+	}
+
 	public void validate(String userQuery) {
-		if (!props.isEnabled()) {
+		if (!props.enabled()) {
 			return;
 		}
 		if (userQuery == null || userQuery.isBlank()) {
 			throw new UnsafeQueryException("Empty query.");
 		}
-		if (userQuery.length() > props.getMaxQueryChars()) {
+		if (userQuery.length() > props.maxQueryChars()) {
 			throw new UnsafeQueryException("Query too long.");
 		}
 		List<Pattern> patterns = mergePatterns();
@@ -46,7 +47,7 @@ public final class QueryEntryGuardrail {
 
 	private List<Pattern> mergePatterns() {
 		List<Pattern> out = new ArrayList<>(DEFAULT_BLOCKED);
-		for (String raw : props.getExtraBlockedQueryRegexes()) {
+		for (String raw : props.extraBlockedQueryRegexes()) {
 			if (raw == null || raw.isBlank()) {
 				continue;
 			}
