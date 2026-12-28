@@ -1,11 +1,12 @@
 spring:
   application:
-    name: spring-ai-mcp-shoping-cart
+    name: spring-ai-mcp-advance
   datasource:
     url: jdbc:postgresql://localhost:5432/postgres
     username: postgres
     password: password
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: update
     show-sql: false

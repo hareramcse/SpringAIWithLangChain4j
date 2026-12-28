@@ -3,29 +3,27 @@ package com.hs.mcp;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import com.hs.tool.ShoppingCartMcpService;
-import com.hs.entity.CartItem;
 
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.McpSyncServer;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
-/**
- * All shopping-cart MCP tools in one place: each tool is {@code metadata + call handler}.
- * <p>
- * Read top-down: {@link #registerOn(McpSyncServer)} lists tools; each {@code private} method
- * defines one tool’s JSON Schema and the Java code that runs when the model invokes it.
- */
-@Slf4j
 @Component
-@RequiredArgsConstructor
 public class ShoppingCartMcpTools {
+
+	private static final Logger log = LoggerFactory.getLogger(ShoppingCartMcpTools.class);
 
 	private final ShoppingCartMcpService cartService;
 	private final McpToolResponses responses;
+
+	public ShoppingCartMcpTools(ShoppingCartMcpService cartService, McpToolResponses responses) {
+		this.cartService = cartService;
+		this.responses = responses;
+	}
 
 	public void registerOn(McpSyncServer server) {
 		server.addTool(addToCart());
@@ -34,7 +32,7 @@ public class ShoppingCartMcpTools {
 		server.addTool(getCartTotal());
 		server.addTool(suggestItems());
 		server.addTool(ping());
-		log.info("Registered 6 MCP tools on {}", server.getClass().getSimpleName());
+		log.info("Registered 6 MCP shopping-cart tools");
 	}
 
 	private SyncToolSpecification addToCart() {
@@ -47,12 +45,10 @@ public class ShoppingCartMcpTools {
 						List.of("productName", "quantity")))
 				.callHandler((exchange, request) -> {
 					var args = McpToolArguments.mapOrEmpty(request.arguments());
-					String productName = args.get("productName").toString();
-					int quantity = ((Number) args.get("quantity")).intValue();
-					log.info("[TOOL] addToCart productName={} quantity={}", productName, quantity);
-					String result = cartService.addToCart(productName, quantity);
-					log.info("[TOOL] addToCart -> {}", result);
-					return responses.text(result);
+					String productName = McpToolArguments.optionalString(args, "productName", "");
+					int quantity = McpToolArguments.clampedInt(args, "quantity", 1, 1, 999);
+					log.info("addToCart productName={} quantity={}", productName, quantity);
+					return responses.text(cartService.addToCart(productName, quantity));
 				})
 				.build();
 	}
@@ -65,11 +61,9 @@ public class ShoppingCartMcpTools {
 						List.of("productName")))
 				.callHandler((exchange, request) -> {
 					var args = McpToolArguments.mapOrEmpty(request.arguments());
-					String productName = args.get("productName").toString();
-					log.info("[TOOL] removeCart productName={}", productName);
-					String result = cartService.removeCart(productName);
-					log.info("[TOOL] removeCart -> {}", result);
-					return responses.text(result);
+					String productName = McpToolArguments.optionalString(args, "productName", "");
+					log.info("removeCart productName={}", productName);
+					return responses.text(cartService.removeCart(productName));
 				})
 				.build();
 	}
@@ -80,12 +74,7 @@ public class ShoppingCartMcpTools {
 						"List all line items currently in the shopping cart (read-only).",
 						Map.of(),
 						List.of()))
-				.callHandler((exchange, request) -> {
-					log.info("[TOOL] getCarts");
-					List<CartItem> items = cartService.getCarts();
-					log.info("[TOOL] getCarts -> {} lines", items.size());
-					return responses.text(items.toString());
-				})
+				.callHandler((exchange, request) -> responses.text(cartService.getCarts().toString()))
 				.build();
 	}
 
@@ -95,12 +84,7 @@ public class ShoppingCartMcpTools {
 						"Return the sum of line totals for the shopping cart (read-only).",
 						Map.of(),
 						List.of()))
-				.callHandler((exchange, request) -> {
-					log.info("[TOOL] getCartTotal");
-					double total = cartService.getCartTotal();
-					log.info("[TOOL] getCartTotal -> {}", total);
-					return responses.text(String.valueOf(total));
-				})
+				.callHandler((exchange, request) -> responses.text(String.valueOf(cartService.getCartTotal())))
 				.build();
 	}
 
@@ -108,21 +92,16 @@ public class ShoppingCartMcpTools {
 		return SyncToolSpecification.builder()
 				.tool(McpJsonSchema.tool("suggestItems",
 						"Suggest catalog products from a free-text query (e.g. phone, laptop, audio). "
-								+ "Prioritizes items not already in the cart and substring matches on names. "
-								+ "Read-only; does not change the cart.",
+								+ "Prioritizes items not already in the cart. Read-only.",
 						Map.of(
-								"query", McpJsonSchema.stringProperty(
-										"Search text (case-insensitive). Empty string lists prioritized suggestions."),
+								"query", McpJsonSchema.stringProperty("Search text (case-insensitive)."),
 								"limit", McpJsonSchema.integerProperty("Max suggestions to return", 1, 20)),
 						List.of()))
 				.callHandler((exchange, request) -> {
 					var args = McpToolArguments.mapOrEmpty(request.arguments());
 					String query = McpToolArguments.optionalString(args, "query", "");
 					int limit = McpToolArguments.clampedInt(args, "limit", 5, 1, 20);
-					log.info("[TOOL] suggestItems query='{}' limit={}", query, limit);
-					var body = cartService.suggestItems(query, limit);
-					log.info("[TOOL] suggestItems -> {} suggestion(s)", body.suggestions().size());
-					return responses.json(body);
+					return responses.json(cartService.suggestItems(query, limit));
 				})
 				.build();
 	}
@@ -130,13 +109,11 @@ public class ShoppingCartMcpTools {
 	private SyncToolSpecification ping() {
 		return SyncToolSpecification.builder()
 				.tool(McpJsonSchema.tool("ping",
-						"Connectivity check: returns a short fixed string if the MCP server is alive.",
+						"Connectivity check: returns pong if the MCP server is alive.",
 						Map.of(),
 						List.of()))
-				.callHandler((exchange, request) -> {
-					log.info("[TOOL] ping");
-					return responses.text(cartService.ping());
-				})
+				.callHandler((exchange, request) -> responses.text(cartService.ping()))
 				.build();
 	}
+
 }
