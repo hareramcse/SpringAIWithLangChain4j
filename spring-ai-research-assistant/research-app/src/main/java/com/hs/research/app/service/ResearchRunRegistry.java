@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import com.hs.research.app.run.JdbcResearchRunStore;
 import com.hs.research.common.dto.ResearchResponse;
 import com.hs.research.common.dto.ResearchRunStatus;
+import com.hs.research.common.observability.ResearchObservability;
 import com.hs.research.common.progress.PipelinePhases;
 import com.hs.research.common.progress.PipelineProgressCallback;
 import com.hs.research.common.progress.RunEventPublisher;
@@ -17,10 +18,15 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 
 	private final RunEventPublisher runEvents;
 	private final JdbcResearchRunStore store;
+	private final ResearchObservability observability;
 
-	public ResearchRunRegistry(RunEventPublisher runEvents, JdbcResearchRunStore store) {
+	public ResearchRunRegistry(
+			RunEventPublisher runEvents,
+			JdbcResearchRunStore store,
+			ResearchObservability observability) {
 		this.runEvents = runEvents != null ? runEvents : RunEventPublisher.NOOP;
 		this.store = store;
+		this.observability = observability != null ? observability : ResearchObservability.NOOP;
 	}
 
 	public String create() {
@@ -31,6 +37,7 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 		String runId = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
 		String phase = "STARTING";
 		store.insert(runId, workflowId, phase, label(phase));
+		observability.onRunCreated();
 		return runId;
 	}
 
@@ -45,16 +52,19 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 	public void complete(String runId, ResearchResponse result) {
 		store.finish(runId, "DONE", label("DONE"), result, null);
 		runEvents.publishTerminal(runId, "complete", result != null ? result.status() : "COMPLETED");
+		observability.onRunFinished("DONE");
 	}
 
 	public void completeAwaitingApproval(String runId, ResearchResponse result) {
 		store.finish(runId, "HUMAN_APPROVAL", label("HUMAN_APPROVAL"), result, null);
 		runEvents.publishTerminal(runId, "awaiting_approval", "AWAITING_APPROVAL");
+		observability.onRunFinished("HUMAN_APPROVAL");
 	}
 
 	public void fail(String runId, String error) {
 		store.finish(runId, "FAILED", label("FAILED"), null, error);
 		runEvents.publishTerminal(runId, "failed", error);
+		observability.onRunFinished("FAILED");
 	}
 
 	public void markInProgress(String runId, String phase) {

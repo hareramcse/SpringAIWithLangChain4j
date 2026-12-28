@@ -5,18 +5,24 @@ Multi-module Spring Boot application for **research Q&A** over a pgvector knowle
 ## Quick start
 
 ```bash
-docker compose up -d
+docker compose up -d                        # pgvector Postgres on localhost:5433
 export OPENAI_API_KEY=sk-...
-export SPRING_PROFILES_ACTIVE=development   # optional: local DB defaults + semantic cache on
+export SPRING_PROFILES_ACTIVE=development   # can auto-start compose Postgres if engine is up
 mvn install -DskipTests
 mvn -pl research-app spring-boot:run
 ```
+
+With `development`, Spring can start **`docker-compose.yml`** for you (`DOCKER_COMPOSE_ENABLED`, default `true`). That file is **Postgres only** — same as before the optional app image work.
 
 | URL | Purpose |
 |-----|---------|
 | http://localhost:8080/ | Operator console |
 | http://localhost:8080/docs.html | Architecture & API summary |
 | http://localhost:8080/swagger-ui.html | OpenAPI |
+| http://localhost:8080/actuator/research | Ops snapshot |
+| http://localhost:8080/actuator/prometheus | Metrics (when exposed in your profile) |
+
+**Optional app image** (not wired into compose): `docker build -t research-app .` then run with `OPENAI_API_KEY` and `DB_URL=jdbc:postgresql://host.docker.internal:5433/research_db` (+ matching `DB_HOST` / `DB_*`).
 
 **Runnable module:** `research-app` only (`scanBasePackages = com.hs.research`).
 
@@ -92,4 +98,5 @@ curl -s -X POST http://localhost:8080/api/research \
 - Set **`API_KEY`** — all `/api/*` routes require `X-API-Key` (console Settings; SSE uses `?apiKey=`). `/actuator/health` stays public for probes.  
 - Set strong **`DB_*`**; async run status is stored in **`research_async_runs`** (Flyway V3) so poll/resume survives restarts and works across instances (SSE subscribers remain per instance).  
 - HITL requests persist via **`human_approval_requests`** when the JDBC store is active.  
+- **Observability:** Prometheus metrics at `/actuator/prometheus` (runs, RAG latency, ingest chunks, HITL decisions, in-process LLM cost/token gauges). Operator JSON at `/actuator/research`; detailed LLM call list remains on `GET /api/admin/traces` when authenticated.  
 - Optional Langfuse: `LANGFUSE_ENABLED`, keys, and OTLP endpoint (see `application.yml` telemetry section).

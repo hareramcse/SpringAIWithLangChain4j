@@ -6,8 +6,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+
+import com.hs.research.common.observability.ResearchObservability;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.hs.research.agents.service.DocumentIngestResult;
@@ -36,19 +39,22 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
 	private final BM25Retriever bm25Retriever;
 	private final DocumentIngestRegistry ingestRegistry;
 	private final ApacheTikaDocumentParser documentParser;
+	private final ResearchObservability observability;
 
 	public DocumentIngestionServiceImpl(
 			ChunkingService chunkingService,
 			EmbeddingModel embeddingModel,
 			@Qualifier("researchEmbeddingStore") EmbeddingStore<TextSegment> embeddingStore,
 			BM25Retriever bm25Retriever,
-			DocumentIngestRegistry ingestRegistry) {
+			DocumentIngestRegistry ingestRegistry,
+			ObjectProvider<ResearchObservability> observability) {
 		this.chunkingService = chunkingService;
 		this.embeddingModel = embeddingModel;
 		this.embeddingStore = embeddingStore;
 		this.bm25Retriever = bm25Retriever;
 		this.ingestRegistry = ingestRegistry;
 		this.documentParser = new ApacheTikaDocumentParser();
+		this.observability = observability.getIfAvailable(() -> ResearchObservability.NOOP);
 	}
 
 	@Override
@@ -76,6 +82,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
 			ingestRegistry.register(contentHash, source, category, chunks.size());
 
 			log.info("Ingested file '{}': {} chunks created (hash={})", source, chunks.size(), contentHash);
+			observability.onIngestedChunks(chunks.size());
 			return DocumentIngestResult.created(chunks.size(), source);
 		} catch (IOException e) {
 			throw new RuntimeException("Failed to ingest file: " + file.getOriginalFilename(), e);
@@ -103,6 +110,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
 		ingestRegistry.register(contentHash, source, category, chunks.size());
 
 		log.info("Ingested text from '{}': {} chunks created (hash={})", source, chunks.size(), contentHash);
+		observability.onIngestedChunks(chunks.size());
 		return DocumentIngestResult.created(chunks.size(), source);
 	}
 
