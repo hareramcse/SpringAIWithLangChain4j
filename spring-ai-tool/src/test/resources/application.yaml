@@ -1,0 +1,8 @@
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: test-api-key
+
+app:
+  weather:
+    api-key: test-weather-api-key
