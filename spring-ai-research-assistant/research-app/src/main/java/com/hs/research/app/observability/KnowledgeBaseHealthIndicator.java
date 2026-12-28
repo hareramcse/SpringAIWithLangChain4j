@@ -23,16 +23,13 @@ public class KnowledgeBaseHealthIndicator implements HealthIndicator {
 	@Override
 	public Health health() {
 		var report = indexHealth.getIndexHealth(embeddingModel);
-		if ("HEALTHY".equals(report.status())) {
-			return Health.up()
-					.withDetail("chunks", report.chunkCount())
-					.withDetail("embeddingModel", report.configuredEmbeddingModel())
-					.build();
-		}
-		return Health.outOfService()
+		var builder = Health.up()
+				.withDetail("knowledgeBase", report.status())
 				.withDetail("chunks", report.chunkCount())
-				.withDetail("embeddingModel", report.configuredEmbeddingModel())
-				.withDetail("message", report.message())
-				.build();
+				.withDetail("embeddingModel", report.configuredEmbeddingModel());
+		if (!"HEALTHY".equals(report.status())) {
+			builder.withDetail("message", report.message());
+		}
+		return builder.build();
 	}
 }
