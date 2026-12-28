@@ -1,9 +1,14 @@
 const STORAGE_KEY = "ra-api-key";
 
 const wizardSteps = [
-  { id: 1, title: "Upload knowledge" },
-  { id: 2, title: "Ask your question" },
+  { id: 1, title: "Upload" },
+  { id: 2, title: "Ask" },
   { id: 3, title: "Results" },
+];
+
+const wfWizardSteps = [
+  { id: 1, title: "Run" },
+  { id: 2, title: "Results & audit" },
 ];
 
 const agentPhases = [
@@ -56,9 +61,45 @@ const PHASE_ACTIVITY_LABELS = {
 };
 
 const PAGE_SUBTITLES = {
-  flow: "Upload documents, run the agent pipeline, review results",
-  workflow: "Durable runs with audit trail, resume, HITL, and graph chat",
+  flow: "Add documents here, then ask — no workflow ID",
+  workflow: "Same agents — Postgres workflow #, audit, resume, graph chat",
 };
+
+const MODE_BLURBS = {
+  flow: { name: "Quick Q&A", detail: "Upload + ask · run ID only" },
+  workflow: { name: "Durable run", detail: "Workflow # · audit · resume" },
+};
+
+function modeCompareBar(active) {
+  const other = active === "flow" ? "workflow" : "flow";
+  const a = MODE_BLURBS[active];
+  const b = MODE_BLURBS[other];
+  const switchHint =
+    active === "flow"
+      ? "Need a persistent workflow ID?"
+      : "Upload KB files under Quick Q&A first";
+  return `
+    <aside class="mode-compare" aria-label="Run mode comparison">
+      <div class="mode-compare-active">
+        <span class="mode-pill on">${a.name}</span>
+        <span class="mode-compare-text">${a.detail}</span>
+      </div>
+      <div class="mode-compare-alt">
+        <span class="mode-pill">${b.name}</span>
+        <span class="mode-compare-text">${switchHint}</span>
+        <button type="button" class="btn-link mode-compare-go" data-go-panel="${other}">Switch</button>
+      </div>
+    </aside>`;
+}
+
+function wireModeCompare(root) {
+  root.querySelectorAll(".mode-compare-go").forEach((btn) => {
+    btn.onclick = () => {
+      const panel = btn.dataset.goPanel;
+      document.querySelector(`#nav button[data-panel="${panel}"]`)?.click();
+    };
+  });
+}
 
 const RESULT_STATUS_UI = {
   COMPLETED: { cls: "ok", text: "Pipeline completed" },
@@ -207,7 +248,7 @@ function setCockpitModeBadge() {
   if (currentPanel === "workflow" && wfWizard.workflowId) {
     el.textContent = `Workflow #${wfWizard.workflowId}`;
   } else if (currentPanel === "workflow") {
-    el.textContent = "Tracked workflow";
+    el.textContent = "Durable run";
   } else {
     el.textContent = "Quick run";
   }
@@ -466,8 +507,12 @@ function updateHitlPanel(data) {
       scoreLine.hidden = true;
     }
   }
-  const stepTitle = document.querySelector("[data-wf-panel='3'] h2, [data-wizard-panel='3'] h2");
-  if (stepTitle) stepTitle.textContent = "Step 3 — Human approval required";
+  const stepTitle = document.querySelector("[data-wf-panel='2'] h2, [data-wizard-panel='3'] h2");
+  if (stepTitle) {
+    stepTitle.textContent = currentPanel === "workflow"
+      ? "2 — Human approval required"
+      : "3 — Human approval required";
+  }
 }
 
 function activeRunIdForPanel() {
@@ -550,11 +595,11 @@ async function submitHitlDecision(pipelineId, approved, extraSummaryLines = [], 
   renderResultPanels(merged, extraSummaryLines);
   updateHitlPanel(merged);
   if (feedbackEl) feedbackEl.value = "";
-  const stepTitle = document.querySelector("[data-wf-panel='3'] h2, [data-wizard-panel='3'] h2");
+  const stepTitle = document.querySelector("[data-wf-panel='2'] h2, [data-wizard-panel='3'] h2");
   if (stepTitle) {
     stepTitle.textContent = currentPanel === "workflow"
-      ? "Step 3 — Results & database audit"
-      : "Step 3 — Results";
+      ? "2 — Results & audit"
+      : "3 — Results";
   }
   if (workflowId) await loadWorkflowAudit(workflowId);
   setHitlBusy(false);
@@ -636,18 +681,13 @@ function wireHitlButtons() {
 function setWfWizardStep(n) {
   const prev = wfWizard.step;
   wfWizard.step = n;
-  if (n === 1) {
-    stopWfPolling();
-    wfWizard.activeRunId = null;
-    clearRunBannerAndAgents();
-    hideHitlPanel();
-  } else if (n === 2 && prev !== 2 && !wfWizard.activeRunId) {
-    showIdleCockpit("Start or resume a workflow below");
+  if (n === 1 && prev !== 1 && !wfWizard.activeRunId) {
+    showIdleCockpit("Start or resume a durable run below");
   }
-  document.querySelectorAll(".wizard-nav .wstep").forEach((el) => {
+  document.querySelectorAll(".wizard-nav[data-wf-steps] .wstep").forEach((el) => {
     const s = Number(el.dataset.step);
     el.classList.toggle("active", s === n);
-    el.classList.toggle("done", s < n && !(n === 2 && lastResult?.status === "AWAITING_APPROVAL"));
+    el.classList.toggle("done", s < n && !(n === 1 && lastResult?.status === "AWAITING_APPROVAL"));
   });
   document.querySelectorAll("[data-wf-panel]").forEach((panel) => {
     panel.hidden = Number(panel.dataset.wfPanel) !== n;
@@ -665,7 +705,7 @@ function setWizardStep(n) {
   } else if (n === 2 && prev !== 2 && !wizard.activeRunId) {
     showIdleCockpit("Run research below to activate the pipeline");
   }
-  document.querySelectorAll(".wizard-nav .wstep").forEach((el) => {
+  document.querySelectorAll(".wizard-nav:not([data-wf-steps]) .wstep").forEach((el) => {
     const s = Number(el.dataset.step);
     el.classList.toggle("active", s === n);
     el.classList.toggle("done", s < n);
@@ -1048,49 +1088,16 @@ async function loadWorkflowAudit(workflowId) {
   }
 }
 
-function mountGetStarted() {
-  currentPanel = "start";
-  document.getElementById("pageTitle").textContent = "Get started";
-  const sub = document.getElementById("pageSubtitle");
-  if (sub) sub.textContent = "Choose quick Q&A or a tracked workflow";
-  stopPolling();
-  stopWfPolling();
-  clearRunBannerAndAgents();
-  document.getElementById("panels").innerHTML = `
-    <div class="card">
-      <h2>What do you want to do?</h2>
-      <p class="hint">Both paths use the same knowledge base and agent pipeline. The difference is whether you need a durable workflow ID and audit trail.</p>
-      <div class="landing-choices">
-        <div class="landing-card">
-          <h3>Ask a question</h3>
-          <p>Upload a document, ask a question, get a report. Best for quick research and demos.</p>
-          <button type="button" class="btn" id="landGoFlow">Open quick run →</button>
-        </div>
-        <div class="landing-card">
-          <h3>Tracked workflow</h3>
-          <p>Same pipeline with Postgres audit, resume from checkpoint, and graph-state chat.</p>
-          <button type="button" class="btn secondary" id="landGoWf">Open workflow →</button>
-        </div>
-      </div>
-      <p style="margin-top:1rem"><a href="/help.html" class="link-muted">Read the operator guide</a></p>
-    </div>`;
-  document.getElementById("landGoFlow").onclick = () => {
-    document.querySelector('#nav button[data-panel="flow"]')?.click();
-  };
-  document.getElementById("landGoWf").onclick = () => {
-    document.querySelector('#nav button[data-panel="workflow"]')?.click();
-  };
-}
-
 function mountFlow() {
   currentPanel = "flow";
-  document.getElementById("pageTitle").textContent = "Research flow";
+  document.getElementById("pageTitle").textContent = "Quick Q&A";
   const sub = document.getElementById("pageSubtitle");
   if (sub) sub.textContent = PAGE_SUBTITLES.flow;
   stopWfPolling();
   const root = document.getElementById("panels");
 
   root.innerHTML = `
+    ${modeCompareBar("flow")}
     <nav class="wizard-nav" aria-label="Steps">
       ${wizardSteps.map((s) => `
         <div class="wstep" data-step="${s.id}">
@@ -1100,12 +1107,8 @@ function mountFlow() {
     </nav>
 
     <div class="card" data-wizard-panel="1">
-      <h2>Step 1 — Add knowledge</h2>
-      <ol class="instr">
-        <li>Choose a PDF, DOCX, or TXT file from your machine.</li>
-        <li>Click <strong>Upload</strong> and wait for confirmation (chunks are stored in pgvector).</li>
-        <li>When upload succeeds, continue to step 2 to ask questions grounded in that content.</li>
-      </ol>
+      <h2>1 — Upload knowledge</h2>
+      <p class="hint compact-hint">PDF, DOCX, or TXT → searchable chunks in the knowledge base. Required once before you ask (shared with durable runs).</p>
       <label class="field-label" for="kbFile">Document</label>
       <input type="file" id="kbFile" accept=".pdf,.doc,.docx,.txt,.md" />
       <button class="btn" id="kbUploadBtn" style="margin-top:0.75rem">Upload to knowledge base</button>
@@ -1114,31 +1117,23 @@ function mountFlow() {
     </div>
 
     <div class="card" data-wizard-panel="2" hidden>
-      <h2>Step 2 — Ask a question</h2>
-      <details class="fold fold-compact">
-        <summary>What happens when you run?</summary>
-        <ol class="instr">
-          <li>Guardrails and optional semantic cache</li>
-          <li><strong>Researcher</strong> (RAG) → <strong>Writer</strong> → <strong>Reviewer</strong></li>
-          <li>Revision or corrective RAG loops if needed; human approval when score is low (dev: always)</li>
-        </ol>
-      </details>
-      <textarea id="question" rows="3" placeholder="e.g. What is system prompt design and why does it matter?"></textarea>
-      <label style="display:flex;gap:0.4rem;align-items:center;margin:0.75rem 0;font-size:0.85rem;color:var(--muted)">
-        <input type="checkbox" id="skipCache" checked /> Fresh run (skip semantic cache — recommended after upload)
+      <h2>2 — Ask</h2>
+      <textarea id="question" rows="3" placeholder="Question grounded in your uploads…"></textarea>
+      <label class="check-row">
+        <input type="checkbox" id="skipCache" checked /> Fresh run (skip cache — use after new uploads)
       </label>
-      <p class="run-hint-bar">Agent progress appears in the <strong>Multi-agent pipeline</strong> panel above while the run is active.</p>
       <button class="btn" id="runResearchBtn">Run research</button>
       <button class="btn secondary" id="wizardBack1" style="margin-left:0.5rem">← Back</button>
     </div>
 
     <div class="card" data-wizard-panel="3" hidden>
-      <h2>Step 3 — Results</h2>
+      <h2>3 — Results</h2>
       ${resultStep3CardHtml({ auditTab: false })}
       <button class="btn secondary" id="wizardRestart" style="margin-top:1rem">Start new question</button>
     </div>
   `;
 
+  wireModeCompare(root);
   bindFlow();
   setWizardStep(1);
 }
@@ -1194,7 +1189,7 @@ function bindFlow() {
     setWizardStep(2);
     document.getElementById("question").value = "";
     const t = document.querySelector("[data-wizard-panel='3'] h2");
-    if (t) t.textContent = "Step 3 — Results";
+    if (t) t.textContent = "3 — Results";
   };
 
   document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -1261,61 +1256,44 @@ function bindFlow() {
 
 function mountWorkflow() {
   currentPanel = "workflow";
-  document.getElementById("pageTitle").textContent = "Workflow";
+  document.getElementById("pageTitle").textContent = "Durable run";
   const sub = document.getElementById("pageSubtitle");
   if (sub) sub.textContent = PAGE_SUBTITLES.workflow;
   stopPolling();
   stopWfPolling();
 
-  document.getElementById("panels").innerHTML = `
-    <nav class="wizard-nav" aria-label="Workflow steps">
-      <div class="wstep" data-step="1"><span class="wnum">1</span><span class="wtitle">Understand workflow</span></div>
-      <div class="wstep" data-step="2"><span class="wnum">2</span><span class="wtitle">Start or resume</span></div>
-      <div class="wstep" data-step="3"><span class="wnum">3</span><span class="wtitle">Results &amp; audit</span></div>
+  const wfRoot = document.getElementById("panels");
+  wfRoot.innerHTML = `
+    ${modeCompareBar("workflow")}
+    <nav class="wizard-nav" data-wf-steps aria-label="Workflow steps">
+      ${wfWizardSteps.map((s) => `
+        <div class="wstep" data-step="${s.id}">
+          <span class="wnum">${s.id}</span>
+          <span class="wtitle">${s.title}</span>
+        </div>`).join("")}
     </nav>
 
     <div class="card" data-wf-panel="1">
-      <h2>Step 1 — What is a durable workflow?</h2>
-      <ol class="instr">
-        <li>A <strong>workflow</strong> is the same Researcher → Writer → Reviewer pipeline as Research flow, but every state change is saved in <strong>PostgreSQL</strong> with an audit trail.</li>
-        <li>Use this when you need a <strong>workflow ID</strong> for compliance, debugging, or resuming after a crash (resume continues from the last LangGraph checkpoint when one exists).</li>
-        <li>Load documents first under <strong>Research flow</strong> step 1 so the knowledge base has content.</li>
-      </ol>
-      <button class="btn" id="wfToStep2">Continue to step 2 →</button>
-    </div>
-
-    <div class="card" data-wf-panel="2" hidden>
-      <h2>Step 2 — Run durable workflow</h2>
-      <details class="fold fold-compact" open>
-        <summary>How this differs from Research flow</summary>
-        <ol class="instr">
-          <li>Same agent graph, but every step is persisted with a <strong>workflow ID</strong> and Postgres audit.</li>
-          <li><strong>Human approval</strong> and <strong>corrective RAG</strong> loops are resumable via LangGraph checkpoints.</li>
-          <li>Use <strong>Resume</strong> only for interrupted runs — not after approval or completion.</li>
-        </ol>
-      </details>
+      <h2>1 — Run</h2>
+      <p class="hint compact-hint">Same Researcher → Writer → Reviewer as Quick Q&A, but every step is stored with a <strong>workflow #</strong> you can audit or resume.</p>
       <label class="field-label" for="wfQuestion">Question</label>
-      <textarea id="wfQuestion" rows="3" placeholder="Same question style as Research flow…"></textarea>
-      <label style="display:flex;gap:0.4rem;align-items:center;margin:0.75rem 0;font-size:0.85rem;color:var(--muted)">
+      <textarea id="wfQuestion" rows="3" placeholder="Same style as Quick Q&A…"></textarea>
+      <label class="check-row">
         <input type="checkbox" id="wfSkipCache" checked /> Fresh run (skip semantic cache)
       </label>
-      <div class="grid-2" style="margin-top:0.5rem">
-        <div>
-          <label class="field-label" for="wfWorkflowId">Workflow ID (resume)</label>
+      <div class="wf-resume-row">
+        <div class="wf-resume-id">
+          <label class="field-label" for="wfWorkflowId">Resume workflow #</label>
           <input type="number" id="wfWorkflowId" placeholder="e.g. 12" />
           <p class="hint" id="wfResumeHint"></p>
         </div>
-        <div style="display:flex;align-items:flex-end;gap:0.5rem">
-          <button class="btn secondary" id="wfResumeBtn">Resume workflow</button>
-        </div>
+        <button class="btn secondary" id="wfResumeBtn" type="button">Resume</button>
       </div>
-      <p class="run-hint-bar">Live agents and activity log appear in <strong>Multi-agent pipeline</strong> above.</p>
-      <button class="btn" id="wfStartBtn">Start workflow</button>
-      <button class="btn secondary" id="wfBack1" style="margin-left:0.5rem">← Back</button>
+      <button class="btn" id="wfStartBtn" type="button">Start durable run</button>
     </div>
 
-    <div class="card" data-wf-panel="3" hidden>
-      <h2>Step 3 — Results &amp; database audit</h2>
+    <div class="card" data-wf-panel="2" hidden>
+      <h2>2 — Results &amp; audit</h2>
       <p class="hint">Workflow <strong id="wfIdLabel">—</strong></p>
       ${resultStep3CardHtml({ auditTab: true })}
       <pre class="out" id="wfAuditOut" data-result-pane="audit" hidden>—</pre>
@@ -1331,6 +1309,7 @@ function mountWorkflow() {
     </div>
   `;
 
+  wireModeCompare(wfRoot);
   bindWorkflow();
   setWfWizardStep(1);
 }
@@ -1358,17 +1337,15 @@ function bindWorkflow() {
     }
   };
 
-  document.getElementById("wfToStep2").onclick = () => setWfWizardStep(2);
-  document.getElementById("wfBack1").onclick = () => setWfWizardStep(1);
   document.getElementById("wfNewRun").onclick = () => {
     stopWfPolling();
     wfWizard.activeRunId = null;
     hideHitlPanel();
     lastResult = null;
-    setWfWizardStep(2);
+    setWfWizardStep(1);
     document.getElementById("wfQuestion").value = "";
-    const t = document.querySelector("[data-wf-panel='3'] h2");
-    if (t) t.textContent = "Step 3 — Results & database audit";
+    const t = document.querySelector("[data-wf-panel='2'] h2");
+    if (t) t.textContent = "2 — Results & audit";
   };
 
   document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -1401,7 +1378,7 @@ function bindWorkflow() {
         `Durable workflow ID: ${workflowId} (Postgres audit available)`,
         "DB state: see Audit tab",
       ];
-      setWfWizardStep(3);
+      setWfWizardStep(2);
       renderResultPanels(status.result, extra);
       await loadWorkflowAudit(workflowId);
       showContentTab("report");
@@ -1468,10 +1445,10 @@ function bindWorkflow() {
       const data = await api(`/api/workflow/${id}`);
       const state = data.workflow?.currentState;
       if (state === "PENDING_APPROVAL") {
-        hint.textContent = "Waiting for your approval — open Step 3 (Results) and use the yellow bar above.";
+        hint.textContent = "Waiting for approval — open Results & audit and use the yellow bar above.";
         resumeBtn.disabled = true;
       } else if (state === "COMPLETED") {
-        hint.textContent = "This workflow already finished — Start workflow creates a new ID. Resume is only for interrupted runs.";
+        hint.textContent = "Already finished — start a new durable run for a new workflow #.";
         resumeBtn.disabled = true;
       } else if (state === "FAILED" || state === "RESEARCHING" || state === "WRITING" || state === "REVIEWING") {
         hint.textContent = "State: " + state + ". Resume continues from the LangGraph checkpoint when one exists.";
@@ -1514,17 +1491,38 @@ function bindWorkflow() {
 function initNav() {
   const nav = document.getElementById("nav");
   nav.innerHTML = "";
+  const section = document.createElement("div");
+  section.className = "nav-section";
+  section.textContent = "Run mode";
+  nav.appendChild(section);
   [
-    { id: "start", label: "Get started", sub: "Pick your path", mount: mountGetStarted },
-    { id: "flow", label: "Ask a question", sub: "Quick KB Q&A", mount: mountFlow },
-    { id: "workflow", label: "Tracked workflow", sub: "Audit · resume · chat", mount: mountWorkflow },
+    {
+      id: "flow",
+      label: "Quick Q&A",
+      tag: "Default",
+      sub: "Upload here · ask · report",
+      mount: mountFlow,
+    },
+    {
+      id: "workflow",
+      label: "Durable run",
+      tag: "Audit",
+      sub: "Workflow # · resume · chat",
+      mount: mountWorkflow,
+    },
   ].forEach((item, i) => {
     const btn = document.createElement("button");
-    btn.innerHTML = `${item.label}<span class="nav-sub">${item.sub}</span>`;
+    btn.type = "button";
     btn.dataset.panel = item.id;
+    btn.innerHTML = `
+      <span class="nav-row">
+        <span class="nav-label">${item.label}</span>
+        <span class="nav-tag">${item.tag}</span>
+      </span>
+      <span class="nav-sub">${item.sub}</span>`;
     if (i === 0) btn.classList.add("active");
     btn.onclick = () => {
-      nav.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+      nav.querySelectorAll("button[data-panel]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       stopPolling();
       stopWfPolling();
@@ -1533,6 +1531,11 @@ function initNav() {
     };
     nav.appendChild(btn);
   });
+  const help = document.createElement("a");
+  help.href = "/help.html";
+  help.className = "nav-help-link";
+  help.textContent = "Compare modes →";
+  nav.appendChild(help);
 }
 
 async function checkHealth() {
@@ -1565,6 +1568,6 @@ document.getElementById("apiKey").addEventListener("change", (e) => {
 
 wireHitlButtons();
 initNav();
-mountGetStarted();
+mountFlow();
 checkHealth();
 loadUiHints();
