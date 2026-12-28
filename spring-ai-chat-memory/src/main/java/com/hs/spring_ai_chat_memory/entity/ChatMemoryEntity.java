@@ -8,17 +8,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 @Entity
 @Table(name = "chat_memory")
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
 public class ChatMemoryEntity {
 
 	@Id
@@ -30,6 +22,30 @@ public class ChatMemoryEntity {
 	private LocalDateTime createdAt;
 
 	private LocalDateTime updatedAt;
+
+	public String getMemoryId() {
+		return memoryId;
+	}
+
+	public void setMemoryId(String memoryId) {
+		this.memoryId = memoryId;
+	}
+
+	public String getMessages() {
+		return messages;
+	}
+
+	public void setMessages(String messages) {
+		this.messages = messages;
+	}
+
+	public LocalDateTime getCreatedAt() {
+		return createdAt;
+	}
+
+	public LocalDateTime getUpdatedAt() {
+		return updatedAt;
+	}
 
 	@PrePersist
 	void onCreate() {

@@ -1,6 +1,5 @@
 package com.hs.spring_ai_chat_memory.config;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import com.hs.spring_ai_chat_memory.entity.ChatMemoryEntity;
@@ -23,16 +22,18 @@ public class JpaChatMemoryStore implements ChatMemoryStore {
 	public List<ChatMessage> getMessages(Object memoryId) {
 		return repository.findById(memoryId.toString())
 				.map(entity -> ChatMessageDeserializer.messagesFromJson(entity.getMessages()))
-				.orElseGet(ArrayList::new);
+				.orElse(List.of());
 	}
 
 	@Override
 	public void updateMessages(Object memoryId, List<ChatMessage> messages) {
+		String id = memoryId.toString();
 		String json = ChatMessageSerializer.messagesToJson(messages);
-		ChatMemoryEntity entity = repository.findById(memoryId.toString())
+
+		ChatMemoryEntity entity = repository.findById(id)
 				.orElseGet(() -> {
 					ChatMemoryEntity newEntity = new ChatMemoryEntity();
-					newEntity.setMemoryId(memoryId.toString());
+					newEntity.setMemoryId(id);
 					return newEntity;
 				});
 		entity.setMessages(json);

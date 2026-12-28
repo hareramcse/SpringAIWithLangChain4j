@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:spring_ai_chat_memory;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: test-api-key
+    streaming-chat-model:
+      api-key: test-api-key

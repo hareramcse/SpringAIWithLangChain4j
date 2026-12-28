@@ -9,10 +9,14 @@ import reactor.core.publisher.Flux;
 @AiService
 public interface ChatService {
 
-	@SystemMessage("You are a helpful coding assistant, Explain the concept in detail with example.")
-	String chatTemplate(@MemoryId String userId, @UserMessage String query);
+	String CODING_ASSISTANT_SYSTEM_MESSAGE = """
+			You are a helpful coding assistant. Explain the concept in detail with examples.
+			""";
 
-	@SystemMessage("You are a helpful coding assistant, Explain the concept in detail with example.")
-	Flux<String> streamChat(String query);
+	@SystemMessage(CODING_ASSISTANT_SYSTEM_MESSAGE)
+	String chat(@MemoryId String userId, @UserMessage String query);
+
+	@SystemMessage(CODING_ASSISTANT_SYSTEM_MESSAGE)
+	Flux<String> streamChat(@UserMessage String query);
 
 }
