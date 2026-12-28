@@ -41,7 +41,7 @@ public class TraceInterceptor {
 		traces.add(record);
 
 		if (success) {
-			log.info("[TRACE] op={} model={} latency={}ms tokens={}+{} status=OK",
+			log.debug("llm trace op={} model={} {}ms tokens={}+{}",
 					operation, model, latencyMs, in, out);
 		}
 		return record;

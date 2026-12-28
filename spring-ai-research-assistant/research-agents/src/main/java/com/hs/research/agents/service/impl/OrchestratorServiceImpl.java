@@ -79,6 +79,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 				PipelineLog.clip(question, 100),
 				graphThreadId != null ? graphThreadId : "—");
 
+		var usageBefore = costTracker.snapshot();
 		try {
 			CompiledGraph<ResearchPipelineState> graph = graphFactory.compiledGraph();
 			RunnableConfig config = runnableConfig(graphThreadId);
@@ -104,6 +105,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 				InterruptionMetadata<ResearchPipelineState> interrupt = graphResult.asInterruptionMetadata();
 				OrchestratorResult awaiting = handleHumanApprovalInterrupt(
 						interrupt.state(), graphThreadId, runId, duration);
+				logPipelineCost(runId, usageBefore, duration);
 				log.info("{}paused HITL pipelineId={} score={} thread={}",
 						PipelineLog.prefix(runId),
 						awaiting.approvalPipelineId(),
@@ -113,6 +115,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 			}
 
 			ResearchPipelineState finalState = requireState(graphResult);
+			logPipelineCost(runId, usageBefore, duration);
 			log.info("{}done status={} agentCalls={} revisions={} ragCorrections={} {}ms resumed={}",
 					PipelineLog.prefix(runId),
 					finalState.status(),
@@ -165,6 +168,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 
 		String traceId = costTracker.startTrace("research-pipeline-hitl-resume");
 		long startTime = System.currentTimeMillis();
+		var usageBefore = costTracker.snapshot();
 		try {
 			approvalGate.decide(pipelineId, approved, feedback);
 			CompiledGraph<ResearchPipelineState> graph = graphFactory.compiledGraph();
@@ -187,6 +191,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 			if (graphResult.isInterruptionMetadata()) {
 				InterruptionMetadata<ResearchPipelineState> interrupt = graphResult.asInterruptionMetadata();
 				long duration = System.currentTimeMillis() - startTime;
+				logPipelineCost(runId, usageBefore, duration);
 				log.info("{}HITL reject loop paused again pipelineId={}",
 						PipelineLog.prefix(runId), pipelineId);
 				return handleHumanApprovalInterrupt(
@@ -194,6 +199,7 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 			}
 			ResearchPipelineState finalState = requireState(graphResult);
 			long duration = System.currentTimeMillis() - startTime;
+			logPipelineCost(runId, usageBefore, duration);
 			log.info("{}HITL resume pipelineId={} decision={} status={} {}ms",
 					PipelineLog.prefix(runId),
 					pipelineId,
@@ -305,6 +311,20 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 			inputs.put(ResearchPipelineState.RUN_ID, runId);
 		}
 		return inputs;
+	}
+
+	private void logPipelineCost(String runId, CostTracker.UsageSnapshot usageBefore, long durationMs) {
+		CostTracker.RunUsage run = CostTracker.delta(usageBefore, costTracker.snapshot());
+		if (run.callCount() == 0) {
+			return;
+		}
+		log.info("{}llm {} calls tokens={}+{} cost=${} ({}ms)",
+				PipelineLog.prefix(runId),
+				run.callCount(),
+				run.inputTokens(),
+				run.outputTokens(),
+				String.format("%.4f", run.costUsd()),
+				durationMs);
 	}
 
 	private OrchestratorResult toOrchestratorResult(ResearchPipelineState state, long durationMs) {

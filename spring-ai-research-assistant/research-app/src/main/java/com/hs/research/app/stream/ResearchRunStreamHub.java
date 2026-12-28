@@ -30,17 +30,37 @@ public class ResearchRunStreamHub implements RunEventPublisher {
 	private final Map<String, CopyOnWriteArrayList<SseEmitter>> subscribers = new ConcurrentHashMap<>();
 	private final Map<String, Deque<RunStreamEvent>> eventBuffer = new ConcurrentHashMap<>();
 
+	/** Unknown or expired run id — SSE error event instead of HTTP 404 + JSON (breaks {@code text/event-stream}). */
+	public SseEmitter rejectUnknownRun(String runId) {
+		SseEmitter emitter = new SseEmitter(15_000L);
+		try {
+			RunStreamEvent event = RunStreamEvent.terminal(
+					runId, "failed", null, "Unknown or expired run: " + runId);
+			String json = JSON.writeValueAsString(event);
+			emitter.send(SseEmitter.event().name("terminal").data(json));
+			emitter.complete();
+		} catch (Exception e) {
+			log.debug("SSE reject for run {}: {}", runId, e.getMessage());
+			try {
+				emitter.complete();
+			} catch (Exception ignored) {
+				// client may already be gone
+			}
+		}
+		return emitter;
+	}
+
 	public SseEmitter subscribe(String runId) {
 		SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
 		subscribers.computeIfAbsent(runId, id -> new CopyOnWriteArrayList<>()).add(emitter);
-		emitter.onCompletion(() -> remove(runId, emitter));
-		emitter.onTimeout(() -> remove(runId, emitter));
-		emitter.onError(e -> remove(runId, emitter));
+		emitter.onCompletion(() -> detach(runId, emitter));
+		emitter.onTimeout(() -> detach(runId, emitter));
+		emitter.onError(e -> detach(runId, emitter));
 		try {
 			emitter.send(SseEmitter.event().name("connected").data("{\"runId\":\"" + runId + "\"}"));
 			replayBuffered(runId, emitter);
 		} catch (IOException e) {
-			remove(runId, emitter);
+			detach(runId, emitter);
 		}
 		return emitter;
 	}
@@ -109,23 +129,18 @@ public class ResearchRunStreamHub implements RunEventPublisher {
 	private void sendJson(SseEmitter emitter, String runId, String eventName, String json) {
 		try {
 			emitter.send(SseEmitter.event().name(eventName).data(json));
-		} catch (IOException ex) {
-			remove(runId, emitter);
+		} catch (IOException | IllegalStateException ex) {
+			detach(runId, emitter);
 		}
 	}
 
-	private void remove(String runId, SseEmitter emitter) {
+	private void detach(String runId, SseEmitter emitter) {
 		CopyOnWriteArrayList<SseEmitter> list = subscribers.get(runId);
 		if (list != null) {
 			list.remove(emitter);
 			if (list.isEmpty()) {
 				subscribers.remove(runId);
 			}
-		}
-		try {
-			emitter.complete();
-		} catch (Exception ignored) {
-			// already closed
 		}
 	}
 }

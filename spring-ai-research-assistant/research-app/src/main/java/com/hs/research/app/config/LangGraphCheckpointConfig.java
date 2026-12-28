@@ -20,7 +20,7 @@ public class LangGraphCheckpointConfig {
 		return PostgresSaverV2.builder()
 				.datasource(dataSource)
 				.stateSerializer(new ObjectStreamStateSerializer<>(ResearchPipelineState::new))
-				.createTables(true)
+				.createTables(false)
 				.build();
 	}
 }

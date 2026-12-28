@@ -9,7 +9,6 @@ import com.hs.research.agents.agent.HumanApprovalGate.ApprovalStatus;
 import com.hs.research.agents.agent.HumanApprovalGate.PendingApproval;
 import com.hs.research.agents.agent.HumanApprovalStore;
 
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 
 @Repository
@@ -17,24 +16,6 @@ import lombok.RequiredArgsConstructor;
 public class JdbcHumanApprovalStore implements HumanApprovalStore {
 
 	private final JdbcTemplate jdbcTemplate;
-
-	@PostConstruct
-	void ensureTable() {
-		jdbcTemplate.execute("""
-				CREATE TABLE IF NOT EXISTS human_approval_requests (
-				    pipeline_id VARCHAR(32) PRIMARY KEY,
-				    graph_thread_id VARCHAR(128),
-				    question TEXT NOT NULL,
-				    report TEXT,
-				    review_json TEXT,
-				    review_score DOUBLE PRECISION NOT NULL,
-				    reason TEXT,
-				    status VARCHAR(16) NOT NULL,
-				    human_feedback TEXT,
-				    created_at BIGINT NOT NULL
-				)
-				""");
-	}
 
 	@Override
 	public void save(PendingApproval approval, String graphThreadId) {

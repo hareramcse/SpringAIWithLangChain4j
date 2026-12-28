@@ -5,7 +5,6 @@ import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 
 @Repository
@@ -13,19 +12,6 @@ import lombok.RequiredArgsConstructor;
 public class DocumentIngestRegistry {
 
 	private final JdbcTemplate jdbcTemplate;
-
-	@PostConstruct
-	void ensureTable() {
-		jdbcTemplate.execute("""
-				CREATE TABLE IF NOT EXISTS document_content_registry (
-				    content_hash VARCHAR(64) PRIMARY KEY,
-				    source VARCHAR(512) NOT NULL,
-				    category VARCHAR(64) NOT NULL,
-				    chunk_count INT NOT NULL,
-				    ingested_at BIGINT NOT NULL
-				)
-				""");
-	}
 
 	public Optional<Entry> findByContentHash(String contentHash) {
 		var rows = jdbcTemplate.query(

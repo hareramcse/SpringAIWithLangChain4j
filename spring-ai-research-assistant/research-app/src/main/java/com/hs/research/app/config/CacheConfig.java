@@ -41,7 +41,7 @@ public class CacheConfig {
 				.password(password)
 				.table(table)
 				.dimension(dimension)
-				.createTable(true)
+				.createTable(false)
 				.build();
 	}
 }

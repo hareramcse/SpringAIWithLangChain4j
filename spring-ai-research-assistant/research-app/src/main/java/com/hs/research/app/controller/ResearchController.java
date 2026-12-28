@@ -106,8 +106,7 @@ public class ResearchController {
 	public org.springframework.web.servlet.mvc.method.annotation.SseEmitter streamResearchRun(
 			@PathVariable String runId) {
 		if (runRegistry.get(runId).isEmpty()) {
-			throw new org.springframework.web.server.ResponseStatusException(
-					org.springframework.http.HttpStatus.NOT_FOUND, "Unknown run: " + runId);
+			return runStreamHub.rejectUnknownRun(runId);
 		}
 		return runStreamHub.subscribe(runId);
 	}

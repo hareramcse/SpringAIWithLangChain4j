@@ -24,7 +24,7 @@ public class RagConfig {
 
 	/**
 	 * Knowledge base vector store — all ingested document chunks live here.
-	 * Table is auto-created on first startup.
+	 * Table DDL: {@code db/migration/V1__research_assistant_schema.sql} (Flyway).
 	 */
 	@Bean("researchEmbeddingStore")
 	public EmbeddingStore<TextSegment> researchEmbeddingStore(
@@ -44,7 +44,7 @@ public class RagConfig {
 				.password(password)
 				.table(table)
 				.dimension(dimension)
-				.createTable(true)
+				.createTable(false)
 				.build();
 	}
 

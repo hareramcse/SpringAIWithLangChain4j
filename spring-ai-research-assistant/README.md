@@ -76,6 +76,7 @@ Details: [docs.html](research-app/src/main/resources/static/docs.html).
 | RAG strict mode | `app.rag.strict-knowledge-base-only`, `min-rerank-score`, `max-correction-cycles` |
 | HITL | `app.hitl.review-score-threshold`, `app.hitl.force-pause` (dev: often `true`) |
 | Checkpoints | `app.langgraph.checkpoint.enabled` — required for workflow resume + HITL graph resume |
+| Database schema | Flyway: `research-app/src/main/resources/db/migration/V1__research_assistant_schema.sql` on startup (`spring.jpa.hibernate.ddl-auto: validate`) |
 | Cache | `app.cache.enabled` — `false` in prod YAML, `true` in development |
 
 ## Example

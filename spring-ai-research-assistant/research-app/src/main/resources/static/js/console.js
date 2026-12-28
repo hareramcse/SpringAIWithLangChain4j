@@ -944,7 +944,9 @@ function openRunEvents(runId) {
   runEventSource.addEventListener("phase", handleAgent);
   runEventSource.addEventListener("graph_node", handleAgent);
   runEventSource.addEventListener("terminal", handleAgent);
-  runEventSource.onerror = () => closeRunEvents();
+  runEventSource.onerror = () => {
+    if (runEventSource?.readyState === EventSource.CLOSED) closeRunEvents();
+  };
 }
 
 function stopPolling() {

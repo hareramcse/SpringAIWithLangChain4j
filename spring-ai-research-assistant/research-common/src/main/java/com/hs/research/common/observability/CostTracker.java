@@ -56,10 +56,7 @@ public class CostTracker {
 		totalInputTokens.addAndGet(inputTokens);
 		totalOutputTokens.addAndGet(outputTokens);
 
-		ModelPricing pricing = PRICING.getOrDefault(model,
-				new ModelPricing(0.0, 0.0));
-		double cost = (inputTokens / 1_000_000.0 * pricing.inputPricePerMillion)
-				+ (outputTokens / 1_000_000.0 * pricing.outputPricePerMillion);
+		double cost = estimateCostUsd(model, inputTokens, outputTokens);
 
 		CostEntry entry = new CostEntry(
 				model, operation, inputTokens, outputTokens,
@@ -67,8 +64,32 @@ public class CostTracker {
 		);
 		entries.add(entry);
 
-		log.info("Cost tracked: model={}, operation={}, tokens={}+{}, cost=${}",
+		log.debug("llm usage model={} op={} tokens={}+{} cost=${}",
 				model, operation, inputTokens, outputTokens, String.format("%.6f", cost));
+	}
+
+	static double estimateCostUsd(String model, int inputTokens, int outputTokens) {
+		ModelPricing pricing = pricingFor(model);
+		return (inputTokens / 1_000_000.0 * pricing.inputPricePerMillion)
+				+ (outputTokens / 1_000_000.0 * pricing.outputPricePerMillion);
+	}
+
+	private static ModelPricing pricingFor(String model) {
+		if (model == null || model.isBlank()) {
+			return new ModelPricing(0.0, 0.0);
+		}
+		ModelPricing exact = PRICING.get(model);
+		if (exact != null) {
+			return exact;
+		}
+		String base = normalizeModelName(model);
+		return PRICING.getOrDefault(base, new ModelPricing(0.0, 0.0));
+	}
+
+	/** e.g. {@code gpt-4o-mini-2024-07-18} → {@code gpt-4o-mini} */
+	static String normalizeModelName(String model) {
+		int version = model.indexOf("-20");
+		return version > 0 ? model.substring(0, version) : model;
 	}
 
 	public UsageSnapshot snapshot() {
