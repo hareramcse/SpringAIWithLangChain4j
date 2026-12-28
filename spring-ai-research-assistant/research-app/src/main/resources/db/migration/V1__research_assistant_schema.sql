@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS document_content_registry (
     ingested_at  BIGINT NOT NULL
 );
 
--- ── LangGraph4j checkpoint (PostgresSaverV2 / v2.1) ─────────────────────────
+-- ── LangGraph checkpoints (V2 renames to research_graph_* + lg4j* compatibility views) ─
 CREATE TABLE IF NOT EXISTS LG4JThread (
     thread_id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     thread_name      VARCHAR(255) UNIQUE NOT NULL,
