@@ -89,6 +89,7 @@ curl -s -X POST http://localhost:8080/api/research \
 
 ## Production notes
 
-- Set strong `DB_*` and optional `API_KEY`; put auth in front of `/api/*` as needed.  
-- Replace in-memory `HumanApprovalGate` for multi-instance deployments.  
+- Set **`API_KEY`** — all `/api/*` routes require `X-API-Key` (console Settings; SSE uses `?apiKey=`). `/actuator/health` stays public for probes.  
+- Set strong **`DB_*`**; async run status is stored in **`research_async_runs`** (Flyway V3) so poll/resume survives restarts and works across instances (SSE subscribers remain per instance).  
+- HITL requests persist via **`human_approval_requests`** when the JDBC store is active.  
 - Optional Langfuse: `LANGFUSE_ENABLED`, keys, and OTLP endpoint (see `application.yml` telemetry section).

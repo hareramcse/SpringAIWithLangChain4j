@@ -28,7 +28,7 @@ public class OpenApiConfig {
 
 								Evaluation: POST /api/eval/run (Dokimos RAG quality on a single question).
 
-								Security: optional app.security.api-key (API_KEY env); send X-API-Key on /api/admin for ops endpoints.
+								Security: when API_KEY is set, send X-API-Key on all /api/* requests (including research, upload, workflow).
 
 								Full documentation: /docs.html · Operator UI: /index.html
 								""")

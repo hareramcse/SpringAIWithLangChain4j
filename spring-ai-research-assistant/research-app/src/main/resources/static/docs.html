@@ -294,7 +294,7 @@
           <li><code>POST /api/workflow/runs</code> — start durable workflow (returns <code>workflowId</code>, <code>runId</code>)</li>
           <li><code>POST /api/workflow/{id}/resume-run</code> — resume interrupted workflow (checkpoint-aware)</li>
           <li><code>GET /api/workflow/{id}</code> — workflow row; <code>GET /api/workflow/{id}/audit</code> — agent audit trail</li>
-          <li><code>POST /api/workflow/start</code>, <code>POST /api/workflow/{id}/resume</code> — legacy synchronous variants</li>
+          <li><code>POST /api/workflow/start</code>, <code>POST /api/workflow/{id}/resume</code> — deprecated aliases (same 202 async as <code>/runs</code>)</li>
           <li><code>GET /api/approvals</code>, <code>GET /api/approvals/{pipelineId}</code> — HITL queue</li>
           <li><code>POST /api/approvals/{pipelineId}/decide</code> — body <code>{ "approved": true|false, "feedback": "..." }</code>;
             resumes LangGraph when <code>graphThreadId</code> is set</li>

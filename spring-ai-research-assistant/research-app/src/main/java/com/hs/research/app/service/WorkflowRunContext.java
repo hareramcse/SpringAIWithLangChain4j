@@ -6,9 +6,15 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Component;
 
+import com.hs.research.app.run.JdbcResearchRunStore;
+
+import lombok.RequiredArgsConstructor;
+
 @Component
+@RequiredArgsConstructor
 public class WorkflowRunContext {
 
+	private final JdbcResearchRunStore runStore;
 	private final ConcurrentHashMap<String, Long> workflowIdByRunId = new ConcurrentHashMap<>();
 
 	public void bind(String runId, long workflowId) {
@@ -27,7 +33,11 @@ public class WorkflowRunContext {
 		if (runId == null || runId.isBlank()) {
 			return Optional.empty();
 		}
-		return Optional.ofNullable(workflowIdByRunId.get(runId));
+		Long bound = workflowIdByRunId.get(runId);
+		if (bound != null) {
+			return Optional.of(bound);
+		}
+		return runStore.findWorkflowId(runId);
 	}
 
 	public Map<String, Long> activeBindings() {

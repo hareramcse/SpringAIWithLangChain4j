@@ -970,7 +970,10 @@ function closeRunEvents() {
 function openRunEvents(runId) {
   if (!runId || typeof EventSource === "undefined") return;
   closeRunEvents();
-  runEventSource = new EventSource(`/api/research/runs/${runId}/events`);
+  let eventsUrl = `/api/research/runs/${runId}/events`;
+  const key = apiKey();
+  if (key) eventsUrl += `?apiKey=${encodeURIComponent(key)}`;
+  runEventSource = new EventSource(eventsUrl);
   const handleAgent = (ev) => {
     try {
       applyRunStreamEvent(JSON.parse(ev.data));

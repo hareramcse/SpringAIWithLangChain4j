@@ -76,9 +76,9 @@ app:
     complexity-threshold: 0.6
   security:
     default-tenant: default
-    max-tool-calls-per-session: 20
     audit-enabled: true
-    api-key: ${API_KEY}
+    # When set, all /api/* routes require header X-API-Key (SSE may use ?apiKey= on /runs/{id}/events).
+    api-key: ${API_KEY:}
 springdoc:
   api-docs:
     enabled: false

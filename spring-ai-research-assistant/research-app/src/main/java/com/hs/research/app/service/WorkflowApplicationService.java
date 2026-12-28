@@ -1,7 +1,6 @@
 package com.hs.research.app.service;
 
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -40,7 +39,6 @@ public class WorkflowApplicationService {
 	private final Executor researchRunExecutor;
 	private final WorkflowAuditRepository auditRepository;
 
-	private final ConcurrentHashMap<Long, String> activeRunByWorkflow = new ConcurrentHashMap<>();
 	private final WorkflowRunContext workflowRunContext;
 	private final AtomicBoolean applicationShuttingDown = new AtomicBoolean(false);
 
@@ -68,15 +66,13 @@ public class WorkflowApplicationService {
 	public WorkflowRunAccepted startAsync(String question, boolean skipCache) {
 		WorkflowExecution created = stateMachine.createWorkflow(question);
 		long workflowId = created.getId();
-		String runId = runRegistry.create();
-		activeRunByWorkflow.put(workflowId, runId);
+		String runId = runRegistry.create(workflowId);
 		workflowRunContext.bind(runId, workflowId);
 
 		researchRunExecutor.execute(() -> {
 			try {
 				executePipeline(workflowId, question, skipCache, runId, false);
 			} finally {
-				activeRunByWorkflow.remove(workflowId);
 				workflowRunContext.unbind(runId);
 			}
 		});
@@ -84,7 +80,7 @@ public class WorkflowApplicationService {
 	}
 
 	public String activeRunId(long workflowId) {
-		return activeRunByWorkflow.get(workflowId);
+		return runRegistry.activeRunIdForWorkflow(workflowId).orElse(null);
 	}
 
 	public WorkflowExecution getWorkflow(long workflowId) {
@@ -103,15 +99,13 @@ public class WorkflowApplicationService {
 		if (!execution.getCurrentState().isResumable()) {
 			throw new WorkflowNotResumableException(workflowId, execution.getCurrentState().name());
 		}
-		String runId = runRegistry.create();
-		activeRunByWorkflow.put(workflowId, runId);
+		String runId = runRegistry.create(workflowId);
 		workflowRunContext.bind(runId, workflowId);
 		String question = execution.getQuestion();
 		researchRunExecutor.execute(() -> {
 			try {
 				executePipeline(workflowId, question, true, runId, true);
 			} finally {
-				activeRunByWorkflow.remove(workflowId);
 				workflowRunContext.unbind(runId);
 			}
 		});

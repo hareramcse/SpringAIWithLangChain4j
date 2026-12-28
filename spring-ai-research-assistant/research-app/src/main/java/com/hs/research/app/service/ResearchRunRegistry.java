@@ -1,13 +1,11 @@
 package com.hs.research.app.service;
 
-import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Service;
 
+import com.hs.research.app.run.JdbcResearchRunStore;
 import com.hs.research.common.dto.ResearchResponse;
 import com.hs.research.common.dto.ResearchRunStatus;
 import com.hs.research.common.progress.PipelineProgressCallback;
@@ -17,32 +15,37 @@ import com.hs.research.common.progress.RunEventPublisher;
 public class ResearchRunRegistry implements PipelineProgressCallback {
 
 	private final RunEventPublisher runEvents;
+	private final JdbcResearchRunStore store;
 
-	public ResearchRunRegistry(RunEventPublisher runEvents) {
+	public ResearchRunRegistry(RunEventPublisher runEvents, JdbcResearchRunStore store) {
 		this.runEvents = runEvents != null ? runEvents : RunEventPublisher.NOOP;
+		this.store = store;
 	}
 
-	private static final Map<String, String> PHASE_LABELS = Map.ofEntries(
-			Map.entry("GUARDRAILS", "Checking guardrails"),
-			Map.entry("CACHE", "Checking semantic cache"),
-			Map.entry("RESEARCHER", "Researcher · retrieving knowledge"),
-			Map.entry("RAG_CORRECT", "Corrective RAG · re-retrieving knowledge"),
-			Map.entry("WRITER", "Writer · drafting report"),
-			Map.entry("REVIEWER", "Reviewer · scoring report"),
-			Map.entry("REVISER", "Writer · revising report"),
-			Map.entry("OUTPUT_CHECK", "Output moderation"),
-			Map.entry("EVAL", "Scoring answer quality"),
-			Map.entry("HUMAN_APPROVAL", "Awaiting human approval"),
-			Map.entry("HITL_RESUME", "Human decision recorded — resuming pipeline"),
-			Map.entry("DONE", "Complete"),
-			Map.entry("STARTING", "Starting…"),
-			Map.entry("FAILED", "Failed"));
-
-	private final ConcurrentHashMap<String, RunRecord> runs = new ConcurrentHashMap<>();
+	private static final java.util.Map<String, String> PHASE_LABELS = java.util.Map.ofEntries(
+			java.util.Map.entry("GUARDRAILS", "Checking guardrails"),
+			java.util.Map.entry("CACHE", "Checking semantic cache"),
+			java.util.Map.entry("RESEARCHER", "Researcher · retrieving knowledge"),
+			java.util.Map.entry("RAG_CORRECT", "Corrective RAG · re-retrieving knowledge"),
+			java.util.Map.entry("WRITER", "Writer · drafting report"),
+			java.util.Map.entry("REVIEWER", "Reviewer · scoring report"),
+			java.util.Map.entry("REVISER", "Writer · revising report"),
+			java.util.Map.entry("OUTPUT_CHECK", "Output moderation"),
+			java.util.Map.entry("EVAL", "Scoring answer quality"),
+			java.util.Map.entry("HUMAN_APPROVAL", "Awaiting human approval"),
+			java.util.Map.entry("HITL_RESUME", "Human decision recorded — resuming pipeline"),
+			java.util.Map.entry("DONE", "Complete"),
+			java.util.Map.entry("STARTING", "Starting…"),
+			java.util.Map.entry("FAILED", "Failed"));
 
 	public String create() {
-		String runId = UUID.randomUUID().toString().substring(0, 8);
-		runs.put(runId, new RunRecord(runId, "STARTING", label("STARTING"), false, null, null, Instant.now()));
+		return create(null);
+	}
+
+	public String create(Long workflowId) {
+		String runId = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+		String phase = "STARTING";
+		store.insert(runId, workflowId, phase, label(phase));
 		return runId;
 	}
 
@@ -51,41 +54,38 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 		if (runId == null || runId.isBlank()) {
 			return;
 		}
-		runs.computeIfPresent(runId, (id, rec) -> rec.withPhase(phase));
+		store.updatePhase(runId, phase, label(phase), false);
 	}
 
 	public void complete(String runId, ResearchResponse result) {
-		runs.computeIfPresent(runId, (id, rec) -> rec.finished("DONE", true, result, null));
+		store.finish(runId, "DONE", label("DONE"), result, null);
 		runEvents.publishTerminal(runId, "complete", result != null ? result.status() : "COMPLETED");
 	}
 
-	/** Run finished but blocked on {@code GET /api/approvals} + decide. */
 	public void completeAwaitingApproval(String runId, ResearchResponse result) {
-		runs.computeIfPresent(runId, (id, rec) -> rec.finished("HUMAN_APPROVAL", true, result, null));
+		store.finish(runId, "HUMAN_APPROVAL", label("HUMAN_APPROVAL"), result, null);
 		runEvents.publishTerminal(runId, "awaiting_approval", "AWAITING_APPROVAL");
 	}
 
 	public void fail(String runId, String error) {
-		runs.computeIfPresent(runId, (id, rec) -> rec.finished("FAILED", true, null, error));
+		store.finish(runId, "FAILED", label("FAILED"), null, error);
 		runEvents.publishTerminal(runId, "failed", error);
 	}
 
-	/** Marks a finished run active again (e.g. graph resumes after HITL decide). */
 	public void markInProgress(String runId, String phase) {
 		if (runId == null || runId.isBlank() || phase == null || phase.isBlank()) {
 			return;
 		}
-		runs.computeIfPresent(runId, (id, rec) -> rec.withPhase(phase));
+		store.updatePhase(runId, phase, label(phase), false);
 		runEvents.publishPhase(runId, phase, label(phase));
 	}
 
 	public Optional<ResearchRunStatus> get(String runId) {
-		RunRecord rec = runs.get(runId);
-		if (rec == null) {
-			return Optional.empty();
-		}
-		return Optional.of(new ResearchRunStatus(
-				rec.runId(), rec.phase(), rec.phaseLabel(), rec.complete(), rec.result(), rec.error()));
+		return store.find(runId);
+	}
+
+	public Optional<String> activeRunIdForWorkflow(long workflowId) {
+		return store.findActiveRunIdForWorkflow(workflowId);
 	}
 
 	public static String phaseLabel(String phase) {
@@ -94,23 +94,5 @@ public class ResearchRunRegistry implements PipelineProgressCallback {
 
 	private static String label(String phase) {
 		return phaseLabel(phase);
-	}
-
-	private record RunRecord(
-			String runId,
-			String phase,
-			String phaseLabel,
-			boolean complete,
-			ResearchResponse result,
-			String error,
-			Instant startedAt) {
-
-		RunRecord withPhase(String newPhase) {
-			return new RunRecord(runId, newPhase, label(newPhase), false, result, error, startedAt);
-		}
-
-		RunRecord finished(String newPhase, boolean done, ResearchResponse res, String err) {
-			return new RunRecord(runId, newPhase, label(newPhase), done, res, err, startedAt);
-		}
 	}
 }

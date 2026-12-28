@@ -24,14 +24,19 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 
-/** Guards sensitive routes when {@code app.security.api-key} is configured. */
+/**
+ * When {@code app.security.api-key} is set, requires {@code X-API-Key} on all {@code /api/**} routes.
+ * SSE ({@code EventSource}) may pass the same key as query param {@code apiKey}.
+ */
 @Component
 @Order(1)
 @RequiredArgsConstructor
 @ConditionalOnExpression("!'${app.security.api-key:}'.isBlank()")
 public class AdminApiKeyFilter implements Filter {
 
-	private static final Set<String> PROTECTED_PREFIXES = Set.of("/api/admin");
+	private static final Set<String> ACTUATOR_PUBLIC = Set.of(
+			"/actuator/health",
+			"/actuator/info");
 
 	@Value("${app.security.api-key}")
 	private String apiKey;
@@ -44,7 +49,7 @@ public class AdminApiKeyFilter implements Filter {
 		HttpServletRequest req = (HttpServletRequest) request;
 		String path = req.getRequestURI();
 
-		if (isProtected(path) && !matchesApiKey(req.getHeader("X-API-Key"))) {
+		if (isProtected(path) && !authorized(req)) {
 			writeUnauthorized((HttpServletResponse) response);
 			return;
 		}
@@ -52,11 +57,21 @@ public class AdminApiKeyFilter implements Filter {
 	}
 
 	private boolean isProtected(String path) {
-		return PROTECTED_PREFIXES.stream().anyMatch(path::startsWith);
+		if (ACTUATOR_PUBLIC.contains(path)) {
+			return false;
+		}
+		return path.startsWith("/api/");
 	}
 
-	private boolean matchesApiKey(String header) {
-		return StringUtils.hasText(apiKey) && apiKey.equals(header);
+	private boolean authorized(HttpServletRequest req) {
+		if (matchesApiKey(req.getHeader("X-API-Key"))) {
+			return true;
+		}
+		return matchesApiKey(req.getParameter("apiKey"));
+	}
+
+	private boolean matchesApiKey(String candidate) {
+		return StringUtils.hasText(apiKey) && apiKey.equals(candidate);
 	}
 
 	private void writeUnauthorized(HttpServletResponse res) throws IOException {
