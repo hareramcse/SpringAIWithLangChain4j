@@ -6,11 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
-import com.hs.research.common.observability.ResearchObservability;
 import com.hs.research.rag.rag.ContextualCompressor;
 import com.hs.research.rag.rag.HybridRetriever;
 import com.hs.research.rag.rag.MetadataFilter;
@@ -33,7 +30,6 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 	private final ContextualCompressor contextualCompressor;
 	private final boolean strictKnowledgeBaseOnly;
 	private final int minRerankScore;
-	private final ResearchObservability observability;
 
 	public AdvancedRagServiceImpl(
 			HybridRetriever hybridRetriever,
@@ -41,7 +37,6 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 			MetadataFilter metadataFilter,
 			ReRankingService reRankingService,
 			ContextualCompressor contextualCompressor,
-			ObjectProvider<ResearchObservability> observability,
 			@Value("${app.rag.strict-knowledge-base-only}") boolean strictKnowledgeBaseOnly,
 			@Value("${app.rag.min-rerank-score}") int minRerankScore) {
 		this.hybridRetriever = hybridRetriever;
@@ -51,7 +46,6 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 		this.contextualCompressor = contextualCompressor;
 		this.strictKnowledgeBaseOnly = strictKnowledgeBaseOnly;
 		this.minRerankScore = minRerankScore;
-		this.observability = observability.getIfAvailable(() -> ResearchObservability.NOOP);
 	}
 
 	private static final int INITIAL_RETRIEVAL_COUNT = 15;
@@ -64,7 +58,6 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 
 	@Override
 	public List<TextSegment> retrieve(String query, MetadataFilter.FilterCriteria filters) {
-		long start = System.nanoTime();
 		log.debug("Advanced RAG start query='{}'", query);
 
 		QueryPlanner.QueryPlan plan = queryPlanner.plan(query);
@@ -83,7 +76,6 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 
 		if (retrieved.isEmpty()) {
 			log.warn("No segments retrieved — pipeline returning empty");
-			observability.onRagRetrieveFinished(0, System.nanoTime() - start);
 			return retrieved;
 		}
 
@@ -91,7 +83,6 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 		log.debug("Metadata filter {} segments", retrieved.size());
 
 		if (retrieved.isEmpty()) {
-			observability.onRagRetrieveFinished(0, System.nanoTime() - start);
 			return retrieved;
 		}
 
@@ -103,7 +94,6 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 
 		if (reRanked.isEmpty()) {
 			log.warn("No segments passed relevance threshold — pipeline returning empty");
-			observability.onRagRetrieveFinished(0, System.nanoTime() - start);
 			return List.of();
 		}
 
@@ -116,7 +106,6 @@ public class AdvancedRagServiceImpl implements AdvancedRagService {
 
 		log.info("RAG retrieve done: {} hybrid → {} rerank → {} out",
 				retrieved.size(), reRanked.size(), compressed.size());
-		observability.onRagRetrieveFinished(compressed.size(), System.nanoTime() - start);
 		return compressed;
 	}
 

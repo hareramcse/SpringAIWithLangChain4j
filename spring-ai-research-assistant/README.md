@@ -19,8 +19,23 @@ With `development`, Spring can start **`docker-compose.yml`** for you (`DOCKER_C
 | http://localhost:8080/ | Operator console |
 | http://localhost:8080/docs.html | Architecture & API summary |
 | http://localhost:8080/swagger-ui.html | OpenAPI |
-| http://localhost:8080/actuator/research | Ops snapshot |
-| http://localhost:8080/actuator/prometheus | Metrics (when exposed in your profile) |
+| http://localhost:8080/actuator/prometheus | Micrometer metrics (JVM, HTTP, etc.) |
+
+### Metrics stack (Prometheus + Grafana)
+
+With the app running on **8080** on your machine:
+
+```bash
+docker compose --profile observability up -d   # Postgres optional; adds Prometheus + Grafana
+```
+
+| URL | Purpose |
+|-----|---------|
+| http://localhost:9090 | Prometheus — scrapes `host.docker.internal:8080/actuator/prometheus` |
+| http://localhost:3000 | Grafana — login `admin` / `admin`, Prometheus datasource pre-provisioned |
+
+In Grafana: **Explore** → Prometheus → e.g. `http_server_requests_seconds_count`, `jvm_memory_used_bytes`.  
+LLM cost/trace detail for the console: `GET /api/admin/costs` and `/api/admin/traces` (optional `X-API-Key`).
 
 **Optional app image** (not wired into compose): `docker build -t research-app .` then run with `OPENAI_API_KEY` and `DB_URL=jdbc:postgresql://host.docker.internal:5433/research_db` (+ matching `DB_HOST` / `DB_*`).
 
@@ -69,7 +84,7 @@ Full narrative (console, loops, config): **[docs.html](research-app/src/main/res
 | Workflow / HITL | `POST /api/workflow/runs`, `POST /api/workflow/{id}/resume-run`, `GET /api/workflow/{id}/audit`, `GET|POST /api/approvals/*` |
 | Evaluation | `POST /api/eval/run` |
 | Conversation | `POST /api/conversation` (follow-up chat with memory) |
-| Ops | `GET /actuator/health`, `/actuator/research`, `/actuator/prometheus`; with `X-API-Key`: `/api/admin/costs`, `/cache/stats`, `/traces` |
+| Ops | `GET /actuator/health`, `/actuator/prometheus`; with `X-API-Key`: `/api/admin/costs`, `/cache/stats`, `/traces` |
 
 Details: [docs.html](research-app/src/main/resources/static/docs.html).
 
@@ -99,5 +114,5 @@ curl -s -X POST http://localhost:8080/api/research/runs \
 - Set **`API_KEY`** — all `/api/*` routes require `X-API-Key` (console Settings; SSE uses `?apiKey=`). `/actuator/health` stays public for probes.  
 - Set strong **`DB_*`**; async run status is stored in **`research_async_runs`** (Flyway V3) so poll/resume survives restarts and works across instances (SSE subscribers remain per instance).  
 - HITL requests persist via **`human_approval_requests`** when the JDBC store is active.  
-- **Observability:** Prometheus metrics at `/actuator/prometheus` (runs, RAG latency, ingest chunks, HITL decisions, in-process LLM cost/token gauges). Operator JSON at `/actuator/research`; detailed LLM call list remains on `GET /api/admin/traces` when authenticated.  
+- **Observability:** scrape `/actuator/prometheus` (Micrometer); use `docker compose --profile observability` for Prometheus + Grafana. In-app LLM costs/traces: `/api/admin/*`. Optional Langfuse via OTLP in `application.yml`.  
 - Optional Langfuse: `LANGFUSE_ENABLED`, keys, and OTLP endpoint (see `application.yml` telemetry section).

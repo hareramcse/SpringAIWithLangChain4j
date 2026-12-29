@@ -21,30 +21,18 @@ import com.hs.research.agents.service.OrchestratorService.PipelineMetadata;
 import com.hs.research.app.hitl.WorkflowHitlCompletionService;
 import com.hs.research.app.service.ResearchRunRegistry;
 import com.hs.research.common.dto.ResearchResponse;
-import com.hs.research.common.observability.ResearchObservability;
+
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/approvals")
+@RequiredArgsConstructor
 public class ApprovalController {
 
 	private final HumanApprovalGate approvalGate;
 	private final OrchestratorService orchestratorService;
 	private final WorkflowHitlCompletionService workflowHitlCompletionService;
 	private final ResearchRunRegistry runRegistry;
-	private final ResearchObservability observability;
-
-	public ApprovalController(
-			HumanApprovalGate approvalGate,
-			OrchestratorService orchestratorService,
-			WorkflowHitlCompletionService workflowHitlCompletionService,
-			ResearchRunRegistry runRegistry,
-			ResearchObservability observability) {
-		this.approvalGate = approvalGate;
-		this.orchestratorService = orchestratorService;
-		this.workflowHitlCompletionService = workflowHitlCompletionService;
-		this.runRegistry = runRegistry;
-		this.observability = observability != null ? observability : ResearchObservability.NOOP;
-	}
 
 	@GetMapping
 	public ResponseEntity<Map<String, PendingApproval>> getAllPending() {
@@ -85,7 +73,6 @@ public class ApprovalController {
 				runRegistry.markInProgress(runId, "RAG_CORRECT");
 			}
 		}
-		observability.onHitlDecision();
 		OrchestratorResult pipelineResult = orchestratorService.resumeHumanApproval(
 				pipelineId, request.approved(), request.feedback());
 		PendingApproval decided = approvalGate.getStatus(pipelineId);

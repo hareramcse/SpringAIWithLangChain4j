@@ -1541,29 +1541,11 @@ function initNav() {
   nav.appendChild(help);
 }
 
-function findKnowledgeBaseHealth(components) {
-  if (!components || typeof components !== "object") return null;
-  return (
-    components.knowledgeBaseHealth ||
-    components.knowledgeBaseHealthIndicator ||
-    Object.values(components).find(
-      (c) => c?.details?.knowledgeBase != null || c?.details?.chunks != null
-    ) ||
-    null
-  );
-}
-
 async function checkHealth() {
   const badge = document.getElementById("healthBadge");
   try {
     const h = await fetch("/actuator/health").then((r) => r.json());
-    const kb = findKnowledgeBaseHealth(h.components);
-    const emptyKb = kb?.details?.knowledgeBase === "EMPTY" || kb?.details?.chunks === 0;
-    if (h.status === "UP") {
-      badge.textContent = emptyKb ? "healthy · upload docs" : "healthy";
-    } else {
-      badge.textContent = h.status;
-    }
+    badge.textContent = h.status === "UP" ? "healthy" : h.status;
     badge.classList.toggle("up", h.status === "UP");
     badge.classList.toggle("down", h.status !== "UP");
   } catch {

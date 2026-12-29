@@ -17,5 +17,33 @@ services:
             timeout: 5s
             retries: 10
 
+    prometheus:
+        profiles: ["observability"]
+        image: prom/prometheus:v3.2.1
+        container_name: research-prometheus
+        ports:
+            - "9090:9090"
+        extra_hosts:
+            - "host.docker.internal:host-gateway"
+        volumes:
+            - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+    grafana:
+        profiles: ["observability"]
+        image: grafana/grafana:11.4.0
+        container_name: research-grafana
+        ports:
+            - "3000:3000"
+        environment:
+            GF_SECURITY_ADMIN_USER: admin
+            GF_SECURITY_ADMIN_PASSWORD: admin
+            GF_USERS_ALLOW_SIGN_UP: "false"
+        volumes:
+            - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+            - grafana-data:/var/lib/grafana
+        depends_on:
+            - prometheus
+
 volumes:
     pgdata-research:
+    grafana-data:
