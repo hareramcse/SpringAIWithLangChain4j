@@ -1,6 +1,6 @@
 # Development overrides — activate with SPRING_PROFILES_ACTIVE=development
 server:
-  # Let Prometheus in Docker reach the app via host.docker.internal (not only 127.0.0.1).
+  # Bind all interfaces so Prometheus in Docker can scrape the host app (:8080).
   address: 0.0.0.0
 
 spring:
@@ -49,12 +49,6 @@ springdoc:
     tags-sorter: alpha
     operations-sorter: alpha
   show-actuator: false
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,metrics,prometheus
 
 logging:
   level:
