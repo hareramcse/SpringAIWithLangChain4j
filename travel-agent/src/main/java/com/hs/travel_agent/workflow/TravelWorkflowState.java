@@ -8,6 +8,7 @@ import org.bsc.langgraph4j.state.Channel;
 import org.bsc.langgraph4j.state.Channels;
 
 import com.hs.travel_agent.domain.BookingReferences;
+import com.hs.travel_agent.service.HotelOptionSupport;
 import com.hs.travel_agent.domain.FlightOption;
 import com.hs.travel_agent.domain.HitlDecision;
 import com.hs.travel_agent.domain.HitlStage;
@@ -111,13 +112,16 @@ public class TravelWorkflowState extends AgentState {
 		return value(WEATHER).map(WeatherForecast.class::cast).orElse(null);
 	}
 
-	@SuppressWarnings("unchecked")
 	public List<HotelOption> hotelOptions() {
-		return value(HOTEL_OPTIONS).map(v -> (List<HotelOption>) v).orElse(List.of());
+		return HotelOptionSupport.normalizeList(value(HOTEL_OPTIONS).orElse(null));
 	}
 
 	public HotelOption selectedHotel() {
-		return value(SELECTED_HOTEL).map(HotelOption.class::cast).orElse(null);
+		return value(SELECTED_HOTEL)
+				.map(v -> v instanceof HotelOption ho ? ho : HotelOptionSupport.normalizeList(List.of(v)).stream()
+						.findFirst()
+						.orElse(null))
+				.orElse(null);
 	}
 
 	public HitlDecision flightApproval() {

@@ -14,6 +14,7 @@ import java.util.UUID;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 import com.hs.travel_agent.config.TravelIntegrationsProperties;
 import com.hs.travel_agent.domain.FlightOption;
 import com.hs.travel_agent.domain.TravelCatalog;
@@ -37,6 +38,11 @@ public class AviationStackFlightSearchProvider implements FlightSearchProvider {
 	}
 
 	@Override
+	public boolean indicativeFaresOnly() {
+		return true;
+	}
+
+	@Override
 	public List<FlightOption> search(TravelRequirements requirements) {
 		String apiKey = WeatherApiKeys.normalize(config.apiKey());
 		if (apiKey.isBlank()) {
@@ -57,7 +63,15 @@ public class AviationStackFlightSearchProvider implements FlightSearchProvider {
 			throw new IllegalStateException("Aviationstack flight search failed: " + ex.getMessage(), ex);
 		}
 		if (!rows.isArray() || rows.isEmpty()) {
-			return List.of();
+			throw new IllegalStateException(
+					"No flight schedules from Aviationstack for "
+							+ depIata
+							+ "→"
+							+ arrIata
+							+ " on "
+							+ depart
+							+ ". Free plans do not support future-schedule API; historical/live lookups also returned nothing. "
+							+ "Try a departure in the past year, or upgrade your Aviationstack plan.");
 		}
 
 		List<FlightOption> options = new ArrayList<>();
@@ -81,14 +95,95 @@ public class AviationStackFlightSearchProvider implements FlightSearchProvider {
 			LocalDate depart,
 			String apiKey) throws Exception {
 		LocalDate today = LocalDate.now();
+		Exception lastFailure = null;
+
 		if (!depart.isBefore(today)) {
 			try {
-				return api.futureDepartures(depIata, depart, 30, apiKey);
-			} catch (Exception ignored) {
-				// plan may not include future endpoint — try historical
+				JsonNode rows = api.futureDepartures(depIata, depart, 30, apiKey);
+				if (hasRows(rows)) {
+					return rows;
+				}
+			} catch (Exception ex) {
+				lastFailure = ex;
+				if (!isRecoverablePlanError(ex)) {
+					throw ex;
+				}
 			}
 		}
-		return api.historicalRoute(depIata, arrIata, depart, 30, apiKey);
+
+		try {
+			JsonNode rows = api.historicalRoute(depIata, arrIata, depart, 30, apiKey);
+			if (hasRows(rows)) {
+				return rows;
+			}
+		} catch (Exception ex) {
+			lastFailure = ex;
+			if (!depart.isAfter(today) && !isRecoverablePlanError(ex)) {
+				throw ex;
+			}
+		}
+
+		if (depart.isAfter(today)) {
+			LocalDate reference = referenceScheduleDate(depart, today);
+			try {
+				JsonNode rows = api.historicalRoute(depIata, arrIata, reference, 30, apiKey);
+				if (hasRows(rows)) {
+					return rows;
+				}
+			} catch (Exception ex) {
+				lastFailure = ex;
+				if (!isRecoverablePlanError(ex)) {
+					throw ex;
+				}
+			}
+		}
+
+		try {
+			JsonNode rows = api.liveRoute(depIata, arrIata, 30, apiKey);
+			if (hasRows(rows)) {
+				return rows;
+			}
+		} catch (Exception ex) {
+			lastFailure = ex;
+			if (!isRecoverablePlanError(ex)) {
+				throw ex;
+			}
+		}
+
+		if (lastFailure != null && !isRecoverablePlanError(lastFailure)) {
+			throw lastFailure;
+		}
+		return JsonNodeFactory.instance.arrayNode();
+	}
+
+	static LocalDate referenceScheduleDate(LocalDate requested, LocalDate today) {
+		if (!requested.isAfter(today)) {
+			return requested;
+		}
+		LocalDate candidate = requested;
+		while (candidate.isAfter(today)) {
+			candidate = candidate.minusYears(1);
+		}
+		if (candidate.isBefore(today.minusYears(5))) {
+			return today.minusDays(14);
+		}
+		return candidate;
+	}
+
+	private static boolean hasRows(JsonNode rows) {
+		return rows != null && rows.isArray() && !rows.isEmpty();
+	}
+
+	static boolean isRecoverablePlanError(Exception ex) {
+		String msg = ex != null ? ex.getMessage() : null;
+		if (msg == null || msg.isBlank()) {
+			return true;
+		}
+		String lower = msg.toLowerCase(Locale.ROOT);
+		return lower.contains("access restricted")
+				|| lower.contains("subscription plan")
+				|| lower.contains("does not support")
+				|| lower.contains("not supported on your");
 	}
 
 	private static boolean matchesRoute(JsonNode row, String arrIata) {
@@ -154,7 +249,8 @@ public class AviationStackFlightSearchProvider implements FlightSearchProvider {
 		}
 		try {
 			if (raw.contains("T")) {
-				return LocalDateTime.parse(raw.substring(0, Math.min(raw.length(), 19)));
+				LocalDateTime parsed = LocalDateTime.parse(raw.substring(0, Math.min(raw.length(), 19)));
+				return LocalDateTime.of(date, parsed.toLocalTime());
 			}
 			LocalTime time = LocalTime.parse(raw, DateTimeFormatter.ofPattern("HH:mm"));
 			return LocalDateTime.of(date, time);

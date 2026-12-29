@@ -616,6 +616,13 @@ main {
 	background: var(--bg);
 }
 
+.hotel-location {
+	margin-top: 0.2rem;
+	font-size: 0.75rem;
+	color: var(--text-muted);
+	font-weight: normal;
+}
+
 .choice-select {
 	width: 100%;
 	max-width: 640px;

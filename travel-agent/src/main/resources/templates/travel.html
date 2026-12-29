@@ -44,8 +44,11 @@
 		<div class="advisor-box hidden" id="advisorBlock"></div>
 
 		<div class="workflow-meta">
-			<div>
-				<span class="panel__subtitle" style="margin: 0;">Booking ID</span>
+			<div id="tripReferenceBlock" class="hidden">
+				<span class="panel__subtitle" style="margin: 0;">Trip reference</span>
+				<div class="panel__subtitle" style="margin: 0.15rem 0 0; font-size: 0.8rem;">
+					For support or resume only — not your airline or hotel confirmation.
+				</div>
 				<div><code id="workflowIdDisplay"></code></div>
 			</div>
 			<div>
@@ -78,6 +81,6 @@
 	</section>
 </main>
 
-<script th:src="@{/js/travel.js(v=20251230d)}" src="/js/travel.js?v=20251230d"></script>
+<script th:src="@{/js/travel.js(v=20251230e)}" src="/js/travel.js?v=20251230e"></script>
 </body>
 </html>

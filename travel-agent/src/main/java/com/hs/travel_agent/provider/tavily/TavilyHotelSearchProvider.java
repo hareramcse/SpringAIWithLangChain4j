@@ -94,7 +94,7 @@ public class TavilyHotelSearchProvider implements HotelSearchProvider {
 				nightly,
 				nights,
 				total,
-				true);
+				true).withResolvedName("Hotel " + (index + 1));
 	}
 
 	private static int nights(TravelRequirements requirements) {
@@ -129,7 +129,7 @@ public class TavilyHotelSearchProvider implements HotelSearchProvider {
 
 	private static final Pattern STAR_RATING = Pattern.compile("(\\d(?:\\.\\d)?)\\s*-?\\s*star", Pattern.CASE_INSENSITIVE);
 
-	static double parseStarRating(String title, String snippet) {
+	public static double parseStarRating(String title, String snippet) {
 		String blob = Stream.of(title, snippet)
 				.filter(s -> s != null && !s.isBlank())
 				.collect(Collectors.joining(" "));

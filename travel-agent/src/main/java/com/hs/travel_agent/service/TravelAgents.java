@@ -51,13 +51,13 @@ public class TravelAgents {
 				return FlightSearchOutcome.of(filtered);
 			}
 			var scheduleMatch = OptionFilters.flightsIgnoringBudget(raw, req);
-			if (!scheduleMatch.isEmpty() && req.maxBudgetInr() != null) {
+			if (flights.indicativeFaresOnly() && !scheduleMatch.isEmpty() && req.maxBudgetInr() != null) {
 				String note = "Found " + raw.size()
 						+ " flight schedule(s), but indicative fares exceed your ₹" + req.maxBudgetInr()
-						+ " budget (Aviationstack does not return live prices). Showing routes that match your other preferences — confirm fare before booking.";
+						+ " budget. Showing routes that match your other preferences — confirm fare before booking.";
 				return new FlightSearchOutcome(scheduleMatch, note);
 			}
-			if (!scheduleMatch.isEmpty()) {
+			if (flights.indicativeFaresOnly() && !scheduleMatch.isEmpty()) {
 				return FlightSearchOutcome.of(scheduleMatch);
 			}
 			throw new IllegalStateException(filterMismatchHint(raw.size(), req));

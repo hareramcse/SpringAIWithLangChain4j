@@ -56,6 +56,17 @@ final class AviationStackHttpClient {
 		return mapHistoricalRows(sample(data, sampleSize));
 	}
 
+	/** Real-time route (typically available on free plans when future/historical are not). */
+	ArrayNode liveRoute(String depIata, String arrIata, int sampleSize, String apiKey)
+			throws IOException, InterruptedException {
+		Map<String, String> params = new LinkedHashMap<>();
+		params.put("dep_iata", depIata);
+		params.put("arr_iata", arrIata);
+		params.put("limit", "100");
+		JsonNode data = get("flights", params, apiKey).path("data");
+		return mapHistoricalRows(sample(data, sampleSize));
+	}
+
 	private JsonNode get(String endpoint, Map<String, String> params, String apiKey)
 			throws IOException, InterruptedException {
 		var query = new StringBuilder("access_key=").append(URLEncoder.encode(apiKey, StandardCharsets.UTF_8));

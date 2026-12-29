@@ -55,6 +55,13 @@
 		return "Hotel " + (index + 1);
 	}
 
+	function shortHotelLocation(location) {
+		if (!location) return "";
+		const s = String(location);
+		const dash = s.indexOf("—");
+		return dash >= 0 ? s.substring(0, dash).trim() : s.length > 48 ? s.substring(0, 48).trim() + "…" : s;
+	}
+
 	function formatDateTime(iso) {
 		if (!iso) return "—";
 		try {
@@ -242,6 +249,9 @@
 				i +
 				'">' +
 				escapeHtml(hotelDisplayName(h, i)) +
+				(h.location
+					? '<div class="hotel-location">' + escapeHtml(shortHotelLocation(h.location)) + "</div>"
+					: "") +
 				"</label></td><td>" +
 				formatHotelRating(h.rating) +
 				"</td><td>" +
@@ -619,7 +629,15 @@
 		$("statusSection").classList.remove("hidden");
 		$("startSection").classList.add("hidden");
 
-		$("workflowIdDisplay").textContent = data.workflowId;
+		const refBlock = $("tripReferenceBlock");
+		const showTripReference =
+			data.stage === "COMPLETED" || (data.selectedFlight && data.pendingHitl !== "FLIGHT");
+		if (refBlock) {
+			refBlock.classList.toggle("hidden", !showTripReference);
+		}
+		if ($("workflowIdDisplay")) {
+			$("workflowIdDisplay").textContent = data.workflowId || "";
+		}
 		$("stageDisplay").textContent = STAGE_LABELS[data.stage] || data.stage;
 
 		const badge = $("hitlBadge");
