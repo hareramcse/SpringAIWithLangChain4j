@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title>Travel booking · Travel Agent</title>
+	<link rel="stylesheet" th:href="@{/css/travel.css}" href="/css/travel.css"/>
+</head>
+<body>
+<header class="app-header">
+	<div class="app-header__inner">
+		<div class="app-header__logo" aria-hidden="true">✈</div>
+		<div>
+			<h1>Travel Agent</h1>
+			<p>Plan your trip — flights, hotels, weather, and booking in one guided workflow</p>
+		</div>
+	</div>
+</header>
+
+<main>
+	<div id="globalAlert" class="alert alert--error hidden" role="alert"></div>
+
+	<section class="panel" id="startSection">
+		<h2 class="panel__title">Where do you want to go?</h2>
+		<p class="panel__subtitle">Choose your route and dates. We’ll search flights and weather, then help you pick a hotel and confirm booking.</p>
+
+		<div class="trip-grid">
+			<div class="field">
+				<label for="source">From</label>
+				<select id="source"></select>
+			</div>
+			<div class="field">
+				<label for="destination">To</label>
+				<select id="destination"></select>
+			</div>
+			<div class="field">
+				<label for="departure">Depart</label>
+				<input id="departure" type="date"/>
+			</div>
+			<div class="field">
+				<label for="return">Return</label>
+				<input id="return" type="date"/>
+			</div>
+			<div class="field">
+				<label for="passengers">Passengers</label>
+				<input id="passengers" type="number" value="2" min="1" max="9"/>
+			</div>
+			<div class="field">
+				<label for="rooms">Rooms</label>
+				<input id="rooms" type="number" value="1" min="1" max="5"/>
+			</div>
+			<div class="field">
+				<label for="travelClass">Cabin</label>
+				<select id="travelClass">
+					<option value="ECONOMY">Economy</option>
+					<option value="PREMIUM_ECONOMY">Premium economy</option>
+					<option value="BUSINESS">Business</option>
+				</select>
+			</div>
+			<div class="field">
+				<label for="maxBudget">Max budget (₹, optional)</label>
+				<input id="maxBudget" type="number" min="1000" step="500" placeholder="No limit"/>
+			</div>
+			<div class="field">
+				<label for="minRating">Min hotel rating</label>
+				<input id="minRating" type="number" min="0" max="5" step="0.5" placeholder="Any"/>
+			</div>
+			<div class="field">
+				<label for="maxStops">Max stops</label>
+				<select id="maxStops">
+					<option value="">Any</option>
+					<option value="0">Non-stop only</option>
+					<option value="1">Up to 1 stop</option>
+				</select>
+			</div>
+			<div class="field field--wide">
+				<label for="tripNotes">Trip notes (optional)</label>
+				<input id="tripNotes" type="text" placeholder="e.g. from Bengaluru to Goa"/>
+			</div>
+		</div>
+
+		<div class="recent-box" id="recentTrips">
+			<h3 class="recent-box__title">Recent trips</h3>
+			<p class="panel__subtitle">Resume a booking you started earlier.</p>
+			<ul class="recent-list" id="recentList"></ul>
+		</div>
+
+		<div class="form-actions">
+			<button type="button" class="btn btn--primary" id="startBtn">Search &amp; start booking</button>
+			<span class="panel__subtitle" style="margin: 0;">You’ll approve each step before we book anything.</span>
+		</div>
+	</section>
+
+	<section class="panel hidden" id="statusSection">
+		<ul class="progress" id="progressSteps" aria-label="Booking progress"></ul>
+
+		<div class="trip-card" id="tripCard"></div>
+		<div class="advisor-box hidden" id="advisorBlock"></div>
+
+		<div class="workflow-meta">
+			<div>
+				<span class="panel__subtitle" style="margin: 0;">Booking ID</span>
+				<div><code id="workflowIdDisplay"></code></div>
+			</div>
+			<div>
+				<span class="panel__subtitle" style="margin: 0;">Status</span>
+				<div><span id="stageDisplay"></span> <span class="badge" id="hitlBadge"></span></div>
+			</div>
+			<div style="margin-left: auto;">
+				<button type="button" class="btn btn--secondary" id="newTripBtn">New trip</button>
+			</div>
+		</div>
+
+		<div class="weather-card hidden" id="weatherBlock" aria-live="polite"></div>
+
+		<h2 class="panel__title" id="hitlTitle">Your trip</h2>
+		<p class="panel__subtitle" id="hitlSubtitle"></p>
+
+		<div id="compareBlock" class="hidden"></div>
+		<div id="choiceBlock" class="hidden"></div>
+		<div id="quotationBlock" class="hidden"></div>
+		<div id="invoiceActions" class="hidden"></div>
+
+		<div class="hitl-actions" id="hitlActions"></div>
+	</section>
+</main>
+
+<script th:src="@{/js/travel.js}" src="/js/travel.js"></script>
+</body>
+</html>

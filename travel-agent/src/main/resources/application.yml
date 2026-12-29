@@ -1,0 +1,55 @@
+# Production (default) — live MCP / weather integrations; set DB_* and API keys in the environment.
+server:
+  port: 8080
+
+spring:
+  application:
+    name: travel-agent
+  docker:
+    compose:
+      enabled: false
+      file: docker-compose.yml
+      lifecycle-management: start_only
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+app:
+  integrations:
+    flights: octotrip
+    hotels: hasdata
+    weather: openweather
+    flights-mcp:
+      url: https://mcp.octotrip.app/flights/mcp
+    hotels-mcp:
+      url: https://mcp.hasdata.com/mcp?apis=booking
+      headers:
+        x-api-key: ${HASDATA_API_KEY:}
+    weather-api:
+      api-key: ${WEATHER_API_KEY:}
+      base-url: https://api.openweathermap.org
+  langgraph:
+    checkpoint:
+      store: postgres
+  hitl:
+    store: jdbc
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{workflowId:-},%X{agentName:-}]"

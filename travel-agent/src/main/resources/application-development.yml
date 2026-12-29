@@ -1,0 +1,15 @@
+# Local development — Postgres via docker-compose.yml (host port 5432).
+spring:
+  docker:
+    compose:
+      enabled: ${DOCKER_COMPOSE_ENABLED:true}
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/travel_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:password}
+
+app:
+  integrations:
+    flights: mock
+    hotels: mock
+    weather: mock

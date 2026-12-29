@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8"/>
+	<title>Invoice · Travel Agent</title>
+	<style>
+		body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 720px; color: #1a2332; }
+		h1 { font-size: 1.25rem; }
+		table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+		th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #e2e8f0; }
+		.total { font-weight: 700; font-size: 1.1rem; }
+		@media print { .no-print { display: none; } }
+	</style>
+</head>
+<body>
+<h1>Travel invoice</h1>
+<p th:if="${trip != null}">Booking ID: <span th:text="${trip.workflowId}">—</span></p>
+<div th:if="${trip != null && trip.finalInvoice() != null}" th:with="inv=${trip.finalInvoice()}">
+	<p th:text="${trip.requirements().sourceCity() + ' → ' + trip.requirements().destinationCity()}">Route</p>
+	<table>
+		<tr><th>Flight</th><td th:text="${inv.flightCharges}">—</td></tr>
+		<tr><th>Hotel</th><td th:text="${inv.hotelCharges}">—</td></tr>
+		<tr><th>Taxes</th><td th:text="${inv.taxes}">—</td></tr>
+		<tr class="total"><th>Total</th><td th:text="${inv.totalAmount}">—</td></tr>
+	</table>
+	<p>Status: <span th:text="${inv.paymentStatus}">—</span></p>
+</div>
+<p th:if="${trip == null || trip.finalInvoice() == null}">Invoice not available for this trip.</p>
+<button class="no-print" type="button" onclick="window.print()">Print / Save PDF</button>
+</body>
+</html>
