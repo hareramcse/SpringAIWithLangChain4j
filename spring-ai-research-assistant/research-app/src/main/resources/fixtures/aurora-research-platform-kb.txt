@@ -17,7 +17,7 @@ observable phases for operators, and optional human approval when automation
 confidence is low. Aurora is not a general web search product; it must abstain
 when the corpus has no supporting passages.
 
-Target deployment: single-tenant Postgres with pgvector on port 5433 in local
+Target deployment: single-tenant Postgres with pgvector on port 5432 in local
 development, OpenAI models for chat and embeddings, and a browser console on
 HTTP port 8080.
 
@@ -176,7 +176,7 @@ Run application module: mvn -pl research-app spring-boot:run with profile
 development when local defaults are desired.
 
 Environment variables commonly required: OPENAI_API_KEY and database credentials.
-Default local JDBC targets port 5433 for the vector database service.
+Default local JDBC targets port 5432 for the vector database service.
 
 Example JSON research request body fields: question (string), skipCache (boolean).
 

@@ -4,11 +4,14 @@ import java.util.List;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.hs.research.app.service.EvalGoldenQuestionsLoader;
+import com.hs.research.common.dto.EvalGoldenSuite;
 import com.hs.research.common.dto.EvalRequest;
 import com.hs.research.common.dto.EvalResponse;
 import com.hs.research.eval.service.EvaluationService;
@@ -30,15 +33,24 @@ public class EvalController {
 
 	private final AdvancedRagService ragService;
 	private final EvaluationService evaluationService;
+	private final EvalGoldenQuestionsLoader goldenQuestionsLoader;
 	private final ChatModel fastModel;
 
 	public EvalController(
 			AdvancedRagService ragService,
 			EvaluationService evaluationService,
+			EvalGoldenQuestionsLoader goldenQuestionsLoader,
 			@Qualifier("fastModel") ChatModel fastModel) {
 		this.ragService = ragService;
 		this.evaluationService = evaluationService;
+		this.goldenQuestionsLoader = goldenQuestionsLoader;
 		this.fastModel = fastModel;
+	}
+
+	/** Golden regression questions (ingest {@code knowledgeBaseFixture} first). */
+	@GetMapping("/golden-questions")
+	public ResponseEntity<EvalGoldenSuite> goldenQuestions() {
+		return ResponseEntity.ok(goldenQuestionsLoader.load());
 	}
 
 	@PostMapping("/run")

@@ -26,7 +26,7 @@ public class OpenApiConfig {
 
 								Workflow: checkpoints in PostgreSQL (langgraph4j); resume-run continues from the last graph node when a pending checkpoint exists.
 
-								Evaluation: POST /api/eval/run (Dokimos RAG quality on a single question).
+								Evaluation: GET /api/eval/golden-questions, POST /api/eval/run (Dokimos RAG quality).
 
 								Security: when API_KEY is set, send X-API-Key on all /api/* requests (including research, upload, workflow).
 

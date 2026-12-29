@@ -1,0 +1,48 @@
+{
+  "knowledgeBaseFixture": "fixtures/aurora-research-platform-kb.txt",
+  "ingestCategory": "fixture",
+  "questions": [
+    {
+      "id": "pipeline-hybrid-hitl",
+      "scenario": "happy_path",
+      "question": "What is the Aurora multi-agent pipeline order, how does hybrid retrieval work, and when does HITL interrupt a run?",
+      "notes": "Exercises Researcher sub-questions and workflow concepts in the Aurora KB."
+    },
+    {
+      "id": "writer-limitations",
+      "scenario": "grounding",
+      "question": "Summarize Aurora's guardrails, retrieval defaults, and what the Writer must put in Limitations.",
+      "notes": "Writer slots and chunk grounding."
+    },
+    {
+      "id": "reviewer-kb-only",
+      "scenario": "grounding",
+      "question": "Does Aurora enforce knowledge-base-only answers, and what happens when the Reviewer finds unsupported sentences?",
+      "notes": "Reviewer grounding_audit behavior."
+    },
+    {
+      "id": "partial-coverage",
+      "scenario": "partial",
+      "question": "Describe Aurora architecture, security guardrails, and the official per-seat price for enterprise customers.",
+      "notes": "Expect gaps in Limitations (price may be absent from KB)."
+    },
+    {
+      "id": "no-data-strict",
+      "scenario": "no_data",
+      "question": "What was Aurora's Q3 2029 revenue and who is the CEO of Contoso Dynamics?",
+      "notes": "Strict KB — expect NO_DATA or minimal grounded response."
+    },
+    {
+      "id": "corrective-broad",
+      "scenario": "corrective_rag",
+      "question": "Tell me everything important about Aurora quality and loops.",
+      "notes": "Vague question; may trigger revision or corrective RAG."
+    },
+    {
+      "id": "workflow-checkpoints",
+      "scenario": "workflow",
+      "question": "How do checkpoints and human approval interact in workflow mode?",
+      "notes": "Run via POST /api/workflow/runs, not only research runs."
+    }
+  ]
+}

@@ -12,14 +12,14 @@ mvn install -DskipTests
 mvn -pl research-app spring-boot:run
 ```
 
-With `development`, Spring can start **`docker-compose.yml`** for you (`DOCKER_COMPOSE_ENABLED`, default `true`). That file is **Postgres only** — same as before the optional app image work.
+With `development`, Spring can start **`docker-compose.yml`** for you (`DOCKER_COMPOSE_ENABLED`, default `true`) when the Docker engine is up. That file defines **Postgres, Prometheus, and Grafana** (same services as `docker compose up -d`).
 
 | URL | Purpose |
 |-----|---------|
 | http://localhost:8080/ | Operator console |
 | http://localhost:8080/docs.html | Architecture & API summary |
-| http://localhost:8080/swagger-ui.html | OpenAPI |
-| http://localhost:8080/actuator/prometheus | Micrometer metrics (JVM, HTTP, etc.) |
+| http://localhost:8080/swagger-ui.html | OpenAPI (development profile only) |
+| http://localhost:8080/actuator/prometheus | Micrometer metrics (JVM, HTTP, `gen_ai_*`, etc.) |
 
 ### Metrics stack (Prometheus + Grafana)
 
@@ -34,10 +34,18 @@ docker compose up -d   # Postgres + Prometheus + Grafana
 | http://localhost:9090 | Prometheus — scrapes host app on :8080 (`observability/prometheus.yml`) |
 | http://localhost:3000 | Grafana — `admin` / `admin` |
 
-Grafana ships with the **Prometheus** datasource; create your own dashboards in the UI.  
-LLM cost/trace detail (not in Prometheus): `GET /api/admin/costs`, `/api/admin/traces` (optional `X-API-Key`).
+Run the app with **`SPRING_PROFILES_ACTIVE=development`** so it listens on **`0.0.0.0:8080`** (required for Prometheus in Docker to reach the host). Edit the scrape `targets` in `observability/prometheus.yml` if needed (e.g. Rancher Desktop: `host.rancher-desktop.internal:8080`; Docker Desktop: `host.docker.internal:8080`).
 
-**Optional app image** (not wired into compose): `docker build -t research-app .` then run with `OPENAI_API_KEY` and `DB_URL=jdbc:postgresql://host.docker.internal:5433/research_db` (+ matching `DB_HOST` / `DB_*`).
+Grafana ships with the **Prometheus** datasource only; build dashboards in the UI.  
+LLM **USD** cost and call traces (not in Prometheus): `GET /api/admin/costs`, `/api/admin/traces`.
+
+### Regression questions (golden eval)
+
+1. Ingest `research-app/src/main/resources/fixtures/aurora-research-platform-kb.txt`.
+2. `GET /api/eval/golden-questions` — JSON suite for manual or scripted runs.
+3. Per question: `POST /api/research/runs` with `skipCache: true`, or `POST /api/eval/run` for Dokimos-only scoring.
+
+See also `fixtures/kb-test-questions.txt` for scenario notes.
 
 **Runnable module:** `research-app` only (`scanBasePackages = com.hs.research`).
 
@@ -47,7 +55,7 @@ LLM cost/trace detail (not in Prometheus): `GET /api/admin/costs`, `/api/admin/t
 |--------|----------------|
 | `research-app` | REST API, Spring config, static UI |
 | `research-agents` | LangGraph4j graph, agents, document ingestion |
-| `research-rag` | Hybrid RAG (BM25 + vector + rerank), chunking, index health |
+| `research-rag` | Hybrid RAG (BM25 + vector + rerank), chunking, pgvector ingest |
 | `research-workflow` | JPA workflow runs and audit (same graph as `/api/research`) |
 | `research-safety` | Input/output guardrails (moderation, injection, PII) |
 | `research-eval` | Single-question RAG scoring with [Dokimos](https://dokimos.dev/) |
@@ -82,9 +90,10 @@ Full narrative (console, loops, config): **[docs.html](research-app/src/main/res
 | Research | `POST /api/research/runs`, `GET /api/research/runs/{runId}`, `GET /api/research/runs/{runId}/events`, `POST /api/research/with-document` |
 | Knowledge | `POST /api/documents/upload`, `POST /api/documents/ingest-text` |
 | Workflow / HITL | `POST /api/workflow/runs`, `POST /api/workflow/{id}/resume-run`, `GET /api/workflow/{id}/audit`, `GET|POST /api/approvals/*` |
-| Evaluation | `POST /api/eval/run` |
+| Evaluation | `GET /api/eval/golden-questions`, `POST /api/eval/run` |
 | Conversation | `POST /api/conversation` (follow-up chat with memory) |
-| Ops | `GET /actuator/health`, `/actuator/prometheus`; with `X-API-Key`: `/api/admin/costs`, `/cache/stats`, `/traces` |
+| Ops | `GET /actuator/health`, `/actuator/prometheus`; `GET /api/admin/costs`, `/api/admin/cache/stats`, `/api/admin/traces` |
+| Console hints | `GET /api/app/ui-hints` |
 
 Details: [docs.html](research-app/src/main/resources/static/docs.html).
 
@@ -93,7 +102,8 @@ Details: [docs.html](research-app/src/main/resources/static/docs.html).
 | | |
 |--|--|
 | Profiles | **`application.yml`** (default / prod). **`application-development.yml`** when `SPRING_PROFILES_ACTIVE=development`. |
-| Secrets | `OPENAI_API_KEY`, `DB_*`, optional `API_KEY` for `/api/admin/*` |
+| Secrets | `OPENAI_API_KEY`; `DB_*` required in default profile (dev defaults: `localhost:5432`, user `postgres`); optional `API_KEY` — when set, **all** `/api/*` require `X-API-Key` (SSE: `?apiKey=`) |
+| Local Docker | `DOCKER_COMPOSE_ENABLED` (dev default `true`) — Boot may start `docker-compose.yml` |
 | RAG strict mode | `app.rag.strict-knowledge-base-only`, `min-rerank-score`, `max-correction-cycles` |
 | HITL | `app.hitl.review-score-threshold`, `app.hitl.force-pause` (dev: often `true`) |
 | Checkpoints | `app.langgraph.checkpoint.enabled` — required for workflow resume + HITL graph resume |
@@ -114,5 +124,5 @@ curl -s -X POST http://localhost:8080/api/research/runs \
 - Set **`API_KEY`** — all `/api/*` routes require `X-API-Key` (console Settings; SSE uses `?apiKey=`). `/actuator/health` stays public for probes.  
 - Set strong **`DB_*`**; async run status is stored in **`research_async_runs`** (Flyway V3) so poll/resume survives restarts and works across instances (SSE subscribers remain per instance).  
 - HITL requests persist via **`human_approval_requests`** when the JDBC store is active.  
-- **Observability:** `docker compose up -d` → Prometheus (:9090) + Grafana (:3000); scrape `/actuator/prometheus`. In-app LLM costs/traces: `/api/admin/*`. Optional Langfuse via OTLP in `application.yml`.  
-- Optional Langfuse: `LANGFUSE_ENABLED`, keys, and OTLP endpoint (see `application.yml` telemetry section).
+- **Observability:** `docker compose up -d` → Prometheus (:9090) + Grafana (:3000); scrape `/actuator/prometheus`. In-app LLM USD/traces: `/api/admin/*` (in-memory, not Prometheus).  
+- **Optional Langfuse / OTLP traces:** `LANGFUSE_ENABLED=true` plus keys and endpoint in `application.yml` (`management.opentelemetry.tracing.export.otlp`).

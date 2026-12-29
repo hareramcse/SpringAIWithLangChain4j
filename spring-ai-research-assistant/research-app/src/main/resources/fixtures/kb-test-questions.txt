@@ -1,6 +1,9 @@
 Suggested questions after ingesting aurora-research-platform-kb.txt
 (use skipCache: true in the console after upload)
 
+Machine-readable suite: GET /api/eval/golden-questions
+(JSON: fixtures/eval-golden-questions.json)
+
 --- Happy path / sub-questions (Researcher answer_subquestion) ---
 What is the Aurora multi-agent pipeline order, how does hybrid retrieval work, and when does HITL interrupt a run?
 

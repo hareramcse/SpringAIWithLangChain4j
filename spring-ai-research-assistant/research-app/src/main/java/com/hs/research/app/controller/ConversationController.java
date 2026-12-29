@@ -24,7 +24,7 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>Example flow:</p>
  * <ol>
- *   <li>{@code POST /api/research} → produces a report about "transformer architectures"</li>
+ *   <li>{@code POST /api/research/runs} → produces a report about "transformer architectures"</li>
  *   <li>{@code POST /api/conversation} → sessionId="abc", message="Expand on attention mechanisms"</li>
  *   <li>{@code POST /api/conversation} → sessionId="abc", message="Compare with RNNs"</li>
  * </ol>

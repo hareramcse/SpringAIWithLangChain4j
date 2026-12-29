@@ -42,7 +42,7 @@
           embeddings, and <strong>PostgreSQL + pgvector</strong> for relational data and vector search.
         </p>
         <p>
-          Operator UI: <a href="/index.html">/</a> · HTTP API: <code>/api/*</code> · Interactive schema:
+          Operator UI: <a href="/index.html">/</a> · HTTP API: <code>/api/*</code> · Interactive schema (development profile):
           <a href="/swagger-ui.html">/swagger-ui.html</a>
         </p>
       </div>
@@ -304,45 +304,75 @@
         </ul>
         <h3>Metrics (Actuator + Prometheus)</h3>
         <ul>
-          <li><code>GET /actuator/prometheus</code> — Micrometer scrape endpoint</li>
-          <li><code>docker compose up -d</code> — Postgres, Prometheus (:9090), Grafana (:3000)</li>
+          <li><code>GET /actuator/prometheus</code> — Micrometer scrape endpoint (JVM, HTTP, <code>gen_ai_client_*</code> tokens, etc.)</li>
+          <li><code>docker compose up -d</code> in project root — Postgres (:5432), Prometheus (:9090), Grafana (:3000, <code>admin</code> / <code>admin</code>)</li>
+          <li>App runs on the host via Maven (:8080). Use <code>SPRING_PROFILES_ACTIVE=development</code> so <code>server.address</code> is <code>0.0.0.0</code> (Docker can reach the host).</li>
+          <li>Scrape target: one line in <code>observability/prometheus.yml</code> (Rancher:
+            <code>host.rancher-desktop.internal:8080</code>; Docker Desktop:
+            <code>host.docker.internal:8080</code>).</li>
+          <li>Grafana: provisioned <strong>Prometheus</strong> datasource only — create your own dashboards.</li>
+          <li>USD cost and per-call traces are <strong>not</strong> in Prometheus — <code>GET /api/admin/costs</code>, <code>/api/admin/traces</code> (in-memory).</li>
         </ul>
         <h3>Evaluation</h3>
         <ul>
+          <li><code>GET /api/eval/golden-questions</code> — regression question suite (ingest
+            <code>fixtures/aurora-research-platform-kb.txt</code> first)</li>
           <li><code>POST /api/eval/run</code> — Dokimos scores for one question (optional answer; auto-generated if blank)</li>
         </ul>
-        <h3>Operations (optional API key)</h3>
+        <h3>Operations</h3>
         <ul>
-          <li><code>GET /api/admin/costs</code> — LLM cost summary</li>
+          <li><code>GET /api/admin/costs</code> — LLM cost summary (USD, in-memory)</li>
           <li><code>GET /api/admin/cache/stats</code> — semantic cache hits/misses</li>
           <li><code>GET /api/admin/traces</code> — recent LLM call traces</li>
+          <li><code>GET /api/app/ui-hints</code> — console UI hints</li>
         </ul>
+        <p>
+          When <code>API_KEY</code> is set, <strong>every</strong> <code>/api/*</code> route requires
+          <code>X-API-Key</code> (SSE: <code>?apiKey=</code> on <code>/runs/{id}/events</code>). With no
+          <code>API_KEY</code>, local dev leaves APIs open. <code>/actuator/health</code> and
+          <code>/actuator/info</code> stay public for probes.
+        </p>
       </div>
 
       <div class="card">
         <h2>Configuration reference</h2>
         <p>
-          Base: <code>application.yml</code>. With <code>SPRING_PROFILES_ACTIVE=development</code>,
-          <code>application-development.yml</code> overrides (local DB <code>5433</code>, cache on, HITL
-          <code>force-pause: true</code>, looser RAG floors).
+          Default: <code>application.yml</code> (production-oriented — no Swagger, semantic cache off,
+          <code>DB_*</code> required from the environment). Local learning:
+          <code>SPRING_PROFILES_ACTIVE=development</code> loads <code>application-development.yml</code>.
         </p>
+        <h3>Development profile overrides</h3>
+        <ul>
+          <li>Postgres defaults: <code>jdbc:postgresql://localhost:5432/research_db</code> (matches
+            <code>docker-compose.yml</code> port <code>5432:5432</code>)</li>
+          <li><code>server.address: 0.0.0.0</code> — host scrape from Prometheus in Docker</li>
+          <li><code>spring.docker.compose.enabled</code> — default <code>true</code> (<code>DOCKER_COMPOSE_ENABLED</code>);
+            Boot may start <code>docker-compose.yml</code> when Docker is running</li>
+          <li>Swagger UI + OpenAPI enabled at <code>/swagger-ui.html</code></li>
+          <li><code>app.cache.enabled: true</code>, <code>app.hitl.force-pause: true</code>, looser
+            <code>app.rag.min-vector-score</code> / <code>min-rerank-score</code></li>
+        </ul>
         <table class="modules">
           <thead><tr><th>Property</th><th>What it controls</th></tr></thead>
           <tbody>
             <tr><td><code>OPENAI_API_KEY</code></td><td>LLM + embeddings (required)</td></tr>
-            <tr><td><code>DB_*</code></td><td>PostgreSQL: workflows, audit, approvals, LangGraph checkpoints, pgvector</td></tr>
-            <tr><td><code>API_KEY</code> / <code>X-API-Key</code></td><td>Optional protection for <code>/api/admin/*</code></td></tr>
-            <tr><td><code>app.rag.strict-knowledge-base-only</code></td><td>Ground answers only in retrieved chunks</td></tr>
+            <tr><td><code>DB_URL</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code>, <code>DB_HOST</code>, <code>DB_PORT</code>, <code>DB_NAME</code></td><td>PostgreSQL: workflows, audit, approvals, LangGraph checkpoints, pgvector</td></tr>
+            <tr><td><code>API_KEY</code> / <code>X-API-Key</code></td><td>When set, required on all <code>/api/*</code> (not only admin)</td></tr>
+            <tr><td><code>DOCKER_COMPOSE_ENABLED</code></td><td>Development only — enable Boot-driven compose startup</td></tr>
+            <tr><td><code>app.rag.strict-knowledge-base-only</code></td><td>Ground answers only in retrieved chunks (default true)</td></tr>
             <tr><td><code>app.rag.min-vector-score</code>, <code>min-rerank-score</code></td><td>Retrieval quality floors (strict mode)</td></tr>
             <tr><td><code>app.rag.max-correction-cycles</code></td><td>Max corrective RAG loops per run (default 1)</td></tr>
-            <tr><td><code>app.hitl.review-score-threshold</code></td><td>In-graph reviewer score above which auto-pass (no HITL)</td></tr>
-            <tr><td><code>app.hitl.force-pause</code></td><td>If true, always route to human approval after reviewer (dev testing)</td></tr>
-            <tr><td><code>app.langgraph.checkpoint.enabled</code></td><td>Postgres checkpoint saver + HITL interrupt</td></tr>
-            <tr><td><code>app.cache.enabled</code></td><td>Semantic cache before graph (skip with <code>skipCache: true</code>)</td></tr>
+            <tr><td><code>app.hitl.review-score-threshold</code></td><td>In-graph reviewer score for HITL routing (dev default 10.0, prod 6.0)</td></tr>
+            <tr><td><code>app.hitl.force-pause</code></td><td>If true, always pause at human approval after reviewer (dev default true)</td></tr>
+            <tr><td><code>app.langgraph.checkpoint.enabled</code></td><td>Postgres checkpoint saver + HITL interrupt (default true)</td></tr>
+            <tr><td><code>app.cache.enabled</code></td><td>Semantic cache before graph (off in default profile; on in development)</td></tr>
+            <tr><td><code>LANGFUSE_ENABLED</code></td><td>Optional OTLP trace export (see <code>application.yml</code>)</td></tr>
           </tbody>
         </table>
         <h3>Run locally</h3>
-        <pre>mvn install -DskipTests
+        <pre>docker compose up -d
+mvn install -DskipTests
+set OPENAI_API_KEY=sk-...
 set SPRING_PROFILES_ACTIVE=development
 mvn -pl research-app spring-boot:run</pre>
       </div>
@@ -350,9 +380,10 @@ mvn -pl research-app spring-boot:run</pre>
       <div class="card">
         <h2>Production notes</h2>
         <ul>
-          <li>Set strong <code>DB_*</code> and optional <code>API_KEY</code>; put auth in front of <code>/api/*</code> as needed.</li>
-          <li>HITL rows use <code>JdbcHumanApprovalStore</code> when configured; gate still holds a memory map per instance.</li>
-          <li>Turn off <code>app.hitl.force-pause</code> in production unless you always want manual approval.</li>
+          <li>Set strong <code>DB_*</code> and <code>API_KEY</code> so every <code>/api/*</code> call requires <code>X-API-Key</code>.</li>
+          <li>Async run status persists in <code>research_async_runs</code> (Flyway V3); SSE subscribers are still per JVM instance.</li>
+          <li>HITL rows persist via <code>JdbcHumanApprovalStore</code>; the gate also keeps an in-memory map per instance.</li>
+          <li>Use default profile (no <code>development</code>): cache off, <code>force-pause</code> off, Swagger off.</li>
           <li>After changing static UI (<code>console.js</code>), hard-refresh the browser (cache-busted query params on scripts).</li>
         </ul>
       </div>
