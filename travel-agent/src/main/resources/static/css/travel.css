@@ -478,6 +478,22 @@ main {
 	grid-column: 1 / -1;
 }
 
+.field--wide textarea {
+	width: 100%;
+	padding: 0.6rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	font-size: 0.95rem;
+	font-family: inherit;
+	resize: vertical;
+}
+
+.parse-hint {
+	font-size: 0.85rem;
+	color: var(--primary);
+	margin: 0 0 1rem;
+}
+
 .recent-box {
 	margin-top: 1.25rem;
 	padding-top: 1rem;
@@ -530,6 +546,47 @@ main {
 
 .trip-card dd {
 	margin: 0;
+}
+
+.hitl-guidance {
+	font-size: 0.85rem;
+	color: var(--text-muted);
+	margin: 0 0 0.75rem;
+}
+
+.hitl-interpretation {
+	font-size: 0.85rem;
+	color: var(--primary);
+	background: var(--primary-soft);
+	padding: 0.5rem 0.75rem;
+	border-radius: var(--radius-sm);
+	margin-bottom: 1rem;
+}
+
+.hitl-nl {
+	margin-bottom: 1rem;
+	max-width: 640px;
+}
+
+.hitl-nl label {
+	display: block;
+	font-size: 0.75rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--text-muted);
+	margin-bottom: 0.35rem;
+}
+
+.hitl-nl textarea {
+	width: 100%;
+	padding: 0.65rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	font-size: 0.9rem;
+	font-family: inherit;
+	resize: vertical;
+	margin-bottom: 0.5rem;
 }
 
 .advisor-box {

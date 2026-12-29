@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import com.hs.travel_agent.api.dto.WorkflowListItem;
 import com.hs.travel_agent.domain.HitlStage;
+import com.hs.travel_agent.domain.WorkflowStage;
 
 public interface TravelHitlStore {
 
@@ -13,6 +14,9 @@ public interface TravelHitlStore {
 	Optional<PendingHitl> findPending(String workflowId);
 
 	void markDecided(String workflowId, boolean approved);
+
+	/** Updates route/stage label after the workflow reaches a terminal graph state. */
+	void recordFinished(String workflowId, String contextJson, WorkflowStage terminalStage);
 
 	List<WorkflowListItem> listRecent(int limit);
 

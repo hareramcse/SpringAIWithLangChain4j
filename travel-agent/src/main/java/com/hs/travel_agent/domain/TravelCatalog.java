@@ -28,13 +28,22 @@ public final class TravelCatalog {
 		return CITIES;
 	}
 
+	private static final java.util.Map<String, String> CITY_ALIASES = java.util.Map.of(
+			"bangalore", "Bengaluru",
+			"bengaluru", "Bengaluru",
+			"mumbai", "Mumbai",
+			"bombay", "Mumbai",
+			"new delhi", "Delhi",
+			"delhi ncr", "Delhi");
+
 	public static Optional<City> find(String cityName) {
 		if (cityName == null || cityName.isBlank()) {
 			return Optional.empty();
 		}
 		String key = cityName.trim();
+		String normalized = CITY_ALIASES.getOrDefault(key.toLowerCase(Locale.ROOT), key);
 		return CITIES.stream()
-				.filter(c -> c.name().equalsIgnoreCase(key) || c.iata().equalsIgnoreCase(key))
+				.filter(c -> c.name().equalsIgnoreCase(normalized) || c.iata().equalsIgnoreCase(normalized))
 				.findFirst();
 	}
 

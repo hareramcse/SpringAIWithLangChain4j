@@ -30,12 +30,18 @@ public class TravelWorkflowState extends AgentState {
 	public static final String SELECTED_HOTEL = "selected_hotel";
 	public static final String FLIGHT_APPROVAL = "flight_approval";
 	public static final String HOTEL_APPROVAL = "hotel_approval";
+	public static final String HOTEL_OPT_IN_APPROVAL = "hotel_opt_in_approval";
+	public static final String HOTEL_REQUIREMENTS_APPROVAL = "hotel_requirements_approval";
+	public static final String HOTEL_WANTED = "hotel_wanted";
 	public static final String FINAL_APPROVAL = "final_approval";
 	public static final String PENDING_HITL = "pending_hitl";
 	public static final String INVOICE = "invoice";
 	public static final String FINAL_INVOICE = "final_invoice";
 	public static final String BOOKING_REFERENCES = "booking_references";
 	public static final String STARTED_AT_MS = "started_at_ms";
+	public static final String STEP_SUMMARY = "step_summary";
+	public static final String FLIGHT_INDICATIVE_NOTE = "flight_indicative_note";
+	public static final String TRIP_NOTES = "trip_notes";
 
 	public static final Map<String, Channel<?>> SCHEMA = Map.ofEntries(
 			Map.entry(WORKFLOW_ID, Channels.bare()),
@@ -49,12 +55,18 @@ public class TravelWorkflowState extends AgentState {
 			Map.entry(SELECTED_HOTEL, Channels.bare()),
 			Map.entry(FLIGHT_APPROVAL, Channels.bare()),
 			Map.entry(HOTEL_APPROVAL, Channels.bare()),
+			Map.entry(HOTEL_OPT_IN_APPROVAL, Channels.bare()),
+			Map.entry(HOTEL_REQUIREMENTS_APPROVAL, Channels.bare()),
+			Map.entry(HOTEL_WANTED, Channels.bare()),
 			Map.entry(FINAL_APPROVAL, Channels.bare()),
 			Map.entry(PENDING_HITL, Channels.bare()),
 			Map.entry(INVOICE, Channels.bare()),
 			Map.entry(FINAL_INVOICE, Channels.bare()),
 			Map.entry(BOOKING_REFERENCES, Channels.bare()),
-			Map.entry(STARTED_AT_MS, Channels.bare()));
+			Map.entry(STARTED_AT_MS, Channels.bare()),
+			Map.entry(STEP_SUMMARY, Channels.bare()),
+			Map.entry(FLIGHT_INDICATIVE_NOTE, Channels.bare()),
+			Map.entry(TRIP_NOTES, Channels.bare()));
 
 	public TravelWorkflowState(Map<String, Object> initData) {
 		super(initData);
@@ -116,6 +128,18 @@ public class TravelWorkflowState extends AgentState {
 		return hitlDecision(HOTEL_APPROVAL);
 	}
 
+	public HitlDecision hotelOptInApproval() {
+		return hitlDecision(HOTEL_OPT_IN_APPROVAL);
+	}
+
+	public HitlDecision hotelRequirementsApproval() {
+		return hitlDecision(HOTEL_REQUIREMENTS_APPROVAL);
+	}
+
+	public Boolean hotelWanted() {
+		return value(HOTEL_WANTED).map(v -> v instanceof Boolean b ? b : Boolean.parseBoolean(v.toString())).orElse(null);
+	}
+
 	public HitlDecision finalApproval() {
 		return hitlDecision(FINAL_APPROVAL);
 	}
@@ -136,6 +160,18 @@ public class TravelWorkflowState extends AgentState {
 
 	public BookingReferences bookingReferences() {
 		return value(BOOKING_REFERENCES).map(BookingReferences.class::cast).orElse(null);
+	}
+
+	public String stepSummary() {
+		return value(STEP_SUMMARY).map(Object::toString).orElse(null);
+	}
+
+	public String flightIndicativeNote() {
+		return value(FLIGHT_INDICATIVE_NOTE).map(Object::toString).orElse(null);
+	}
+
+	public String tripNotes() {
+		return value(TRIP_NOTES).map(Object::toString).orElse(null);
 	}
 
 	public long startedAtMs() {

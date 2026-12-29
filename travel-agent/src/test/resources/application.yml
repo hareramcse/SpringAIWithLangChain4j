@@ -17,3 +17,10 @@ app:
       store: memory
   hitl:
     store: memory
+  llm:
+    enabled: false
+
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: test-disabled

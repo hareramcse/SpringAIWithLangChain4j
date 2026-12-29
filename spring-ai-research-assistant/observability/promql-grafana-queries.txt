@@ -1,0 +1,178 @@
+================================================================================
+  AI Research Assistant — PromQL for Prometheus / Grafana Explore
+  Open in Notepad++ (UTF-8). Copy one QUERY block into Grafana → Explore → Prometheus.
+================================================================================
+
+Stack
+-----
+  App scrape URL : http://localhost:8080/actuator/prometheus
+  Prometheus     : http://localhost:9090
+  Grafana          : http://localhost:3000  (admin / admin)
+  Scrape job name  : research-assistant   (see observability/prometheus.yml)
+
+NOT in PromQL (use app APIs instead)
+------------------------------------
+  LLM USD cost, per-call prompt text → GET /api/admin/costs
+  Recent call list                    → GET /api/admin/traces
+  (Add header X-API-Key if API_KEY is set on the app)
+
+Grafana metric browser tips
+---------------------------
+  scrap*  = Prometheus self-metrics only (if you see ONLY these, target is DOWN)
+  jvm_    = JVM (after scrape UP)
+  http_   = HTTP server requests (after API traffic)
+  gen_ai_ = LangChain4j observation / LLM tokens (after a research run finishes)
+
+================================================================================
+SECTION 1 — Scrape & target health
+================================================================================
+
+--- Panel: Stat | Title: App scrape UP (want 1) ---
+QUERY:
+up{job="research-assistant"}
+
+--- Panel: Stat | Title: Target down alert (1 = down) ---
+QUERY:
+up{job="research-assistant"} == 0
+
+--- Panel: Graph | Title: Prometheus scrape duration (target) ---
+QUERY:
+scrape_duration_seconds{job="research-assistant"}
+
+--- Panel: Graph | Title: Samples scraped per scrape ---
+QUERY:
+scrape_samples_scraped{job="research-assistant"}
+
+================================================================================
+SECTION 2 — JVM & process (baseline; no LLM traffic required)
+================================================================================
+
+--- Panel: Graph | Title: Heap memory used ---
+QUERY:
+jvm_memory_used_bytes{job="research-assistant", area="heap"}
+
+--- Panel: Graph | Title: Heap memory used (any area) ---
+QUERY:
+jvm_memory_used_bytes{job="research-assistant"}
+
+--- Panel: Graph | Title: JVM memory used (README / Explore example) ---
+QUERY:
+jvm_memory_used_bytes
+
+--- Panel: Graph | Title: Process CPU (0–1) ---
+QUERY:
+process_cpu_usage{job="research-assistant"}
+
+--- Panel: Graph | Title: Live threads ---
+QUERY:
+jvm_threads_live_threads{job="research-assistant"}
+
+================================================================================
+SECTION 3 — HTTP / REST API
+================================================================================
+
+--- Panel: Graph | Title: Request rate (all routes, req/s) ---
+QUERY:
+sum(rate(http_server_requests_seconds_count{job="research-assistant"}[5m]))
+
+--- Panel: Graph | Title: Request rate by status ---
+QUERY:
+sum(rate(http_server_requests_seconds_count{job="research-assistant"}[5m])) by (status)
+
+--- Panel: Graph | Title: Request rate by URI (top traffic) ---
+QUERY:
+sum(rate(http_server_requests_seconds_count{job="research-assistant"}[5m])) by (uri)
+
+--- Panel: Graph | Title: Research runs POST rate ---
+QUERY:
+sum(rate(http_server_requests_seconds_count{job="research-assistant", method="POST", uri="/api/research/runs"}[5m]))
+
+--- Panel: Graph | Title: HTTP request count (instant; Explore example) ---
+QUERY:
+http_server_requests_seconds_count{job="research-assistant"}
+
+--- Panel: Graph | Title: p95 HTTP latency (seconds) ---
+QUERY:
+histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{job="research-assistant"}[5m])) by (le))
+
+--- Panel: Graph | Title: p99 HTTP latency (seconds) ---
+QUERY:
+histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket{job="research-assistant"}[5m])) by (le))
+
+--- Panel: Graph | Title: Avg HTTP latency (seconds) ---
+QUERY:
+sum(rate(http_server_requests_seconds_sum{job="research-assistant"}[5m]))
+/
+sum(rate(http_server_requests_seconds_count{job="research-assistant"}[5m]))
+
+================================================================================
+SECTION 4 — LLM tokens (LangChain4j → gen_ai_client_token_usage_*)
+      Run at least one research job with skipCache=true before expecting data.
+================================================================================
+
+--- Panel: Graph | Title: Total tokens (cumulative by input/output) ---
+QUERY:
+sum by (gen_ai_token_type) (gen_ai_client_token_usage_sum{job="research-assistant"})
+
+--- Panel: Graph | Title: Token rate (tokens/s, 5m window) ---
+QUERY:
+sum by (gen_ai_token_type) (rate(gen_ai_client_token_usage_sum{job="research-assistant"}[5m]))
+
+--- Panel: Graph | Title: Tokens in last 1 hour (increase) ---
+QUERY:
+sum(increase(gen_ai_client_token_usage_sum{job="research-assistant"}[1h])) by (gen_ai_token_type)
+
+--- Panel: Graph | Title: Token usage sum (all types) ---
+QUERY:
+gen_ai_client_token_usage_sum{job="research-assistant"}
+
+--- Panel: Graph | Title: Tokens by model (if tags present) ---
+QUERY:
+sum by (gen_ai_token_type, gen_ai_response_model) (gen_ai_client_token_usage_sum{job="research-assistant"})
+
+--- Panel: Graph | Title: Token rate by model ---
+QUERY:
+sum by (gen_ai_token_type, gen_ai_response_model) (rate(gen_ai_client_token_usage_sum{job="research-assistant"}[5m]))
+
+================================================================================
+SECTION 5 — Other Micrometer (may appear after traffic; names vary by Boot version)
+================================================================================
+
+--- Panel: Graph | Title: Active DB pool connections (HikariCP) ---
+QUERY:
+hikaricp_connections_active{job="research-assistant"}
+
+--- Panel: Graph | Title: Pending DB pool connections ---
+QUERY:
+hikaricp_connections_pending{job="research-assistant"}
+
+--- Panel: Graph | Title: Logback events per second ---
+QUERY:
+sum(rate(logback_events_total{job="research-assistant"}[5m])) by (level)
+
+================================================================================
+SECTION 6 — Discovery queries (paste in Prometheus UI or Grafana Explore)
+================================================================================
+
+--- List all metric names from this job ---
+QUERY:
+group by (__name__) ({job="research-assistant"})
+
+--- List all gen_ai_* series ---
+QUERY:
+{job="research-assistant", __name__=~"gen_ai.*"}
+
+--- List all http_server_* series ---
+QUERY:
+{job="research-assistant", __name__=~"http_server.*"}
+
+================================================================================
+SECTION 7 — PowerShell checks (not PromQL; useful with Notepad++ side-by-side)
+================================================================================
+
+  curl.exe -s http://localhost:8080/actuator/prometheus | findstr /i "gen_ai jvm_memory http_server"
+  curl.exe -s http://localhost:8080/api/admin/costs
+
+================================================================================
+End of file — spring-ai-research-assistant / observability
+================================================================================

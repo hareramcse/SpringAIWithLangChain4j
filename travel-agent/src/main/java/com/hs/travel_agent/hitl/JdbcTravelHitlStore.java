@@ -72,6 +72,20 @@ public class JdbcTravelHitlStore implements TravelHitlStore {
 	}
 
 	@Override
+	public void recordFinished(String workflowId, String contextJson, WorkflowStage terminalStage) {
+		String status = terminalStage == WorkflowStage.COMPLETED ? "APPROVED" : "REJECTED";
+		jdbc.update("""
+				UPDATE travel_workflow_approval_requests
+				SET context_json = ?, approval_status = ?, decided_at_epoch_ms = ?
+				WHERE workflow_id = ?
+				""",
+				contextJson,
+				status,
+				System.currentTimeMillis(),
+				workflowId);
+	}
+
+	@Override
 	public List<WorkflowListItem> listRecent(int limit) {
 		return jdbc.query("""
 				SELECT workflow_id, context_json, approval_status, created_at_epoch_ms

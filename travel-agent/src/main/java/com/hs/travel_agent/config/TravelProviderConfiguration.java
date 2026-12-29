@@ -6,53 +6,53 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import tools.jackson.databind.json.JsonMapper;
-import com.hs.travel_agent.mcp.McpStreamableHttpClient;
+import com.hs.travel_agent.mcp.McpToolClient;
 import com.hs.travel_agent.provider.FlightSearchProvider;
 import com.hs.travel_agent.provider.HotelSearchProvider;
 import com.hs.travel_agent.provider.WeatherProvider;
-import com.hs.travel_agent.provider.hasdata.HasDataHotelSearchProvider;
+import com.hs.travel_agent.provider.aviationstack.AviationStackFlightSearchProvider;
 import com.hs.travel_agent.provider.mock.MockFlightSearchProvider;
 import com.hs.travel_agent.provider.mock.MockHotelSearchProvider;
 import com.hs.travel_agent.provider.mock.MockWeatherProvider;
-import com.hs.travel_agent.provider.octotrip.OctoTripFlightSearchProvider;
-import com.hs.travel_agent.provider.weather.OpenWeatherMapProvider;
+import com.hs.travel_agent.provider.tavily.TavilyHotelSearchProvider;
+import com.hs.travel_agent.provider.weather.WeatherApiComProvider;
 
 @Configuration
 @EnableConfigurationProperties(TravelIntegrationsProperties.class)
 public class TravelProviderConfiguration {
 
 	@Bean
-	@ConditionalOnProperty(name = "app.integrations.flights", havingValue = "octotrip")
-	FlightSearchProvider octoTripFlights(McpStreamableHttpClient mcp, TravelIntegrationsProperties properties) {
-		return new OctoTripFlightSearchProvider(mcp, properties);
+	@ConditionalOnProperty(name = "app.integrations.flights", havingValue = "aviationstack", matchIfMissing = true)
+	FlightSearchProvider aviationStackFlights(JsonMapper jsonMapper, TravelIntegrationsProperties properties) {
+		return new AviationStackFlightSearchProvider(jsonMapper, properties);
 	}
 
 	@Bean
-	@ConditionalOnProperty(name = "app.integrations.flights", havingValue = "mock", matchIfMissing = true)
+	@ConditionalOnProperty(name = "app.integrations.flights", havingValue = "mock")
 	FlightSearchProvider mockFlights() {
 		return new MockFlightSearchProvider();
 	}
 
 	@Bean
-	@ConditionalOnProperty(name = "app.integrations.hotels", havingValue = "hasdata")
-	HotelSearchProvider hasDataHotels(McpStreamableHttpClient mcp, TravelIntegrationsProperties properties) {
-		return new HasDataHotelSearchProvider(mcp, properties);
+	@ConditionalOnProperty(name = "app.integrations.hotels", havingValue = "tavily", matchIfMissing = true)
+	HotelSearchProvider tavilyHotels(McpToolClient mcp, TravelIntegrationsProperties properties) {
+		return new TavilyHotelSearchProvider(mcp, properties);
 	}
 
 	@Bean
-	@ConditionalOnProperty(name = "app.integrations.hotels", havingValue = "mock", matchIfMissing = true)
+	@ConditionalOnProperty(name = "app.integrations.hotels", havingValue = "mock")
 	HotelSearchProvider mockHotels() {
 		return new MockHotelSearchProvider();
 	}
 
 	@Bean
-	@ConditionalOnProperty(name = "app.integrations.weather", havingValue = "openweather")
-	WeatherProvider openWeather(JsonMapper jsonMapper, TravelIntegrationsProperties properties) {
-		return new OpenWeatherMapProvider(jsonMapper, properties);
+	@ConditionalOnProperty(name = "app.integrations.weather", havingValue = "weatherapi", matchIfMissing = true)
+	WeatherProvider weatherApiCom(JsonMapper jsonMapper, TravelIntegrationsProperties properties) {
+		return new WeatherApiComProvider(jsonMapper, properties);
 	}
 
 	@Bean
-	@ConditionalOnProperty(name = "app.integrations.weather", havingValue = "mock", matchIfMissing = true)
+	@ConditionalOnProperty(name = "app.integrations.weather", havingValue = "mock")
 	WeatherProvider mockWeather() {
 		return new MockWeatherProvider();
 	}

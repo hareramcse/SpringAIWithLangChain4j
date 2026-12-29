@@ -4,7 +4,11 @@ import java.time.LocalDate;
 
 import com.hs.travel_agent.domain.TravelClass;
 
+/**
+ * Either set {@code tripNotes} (natural language — recommended) or all structured route fields.
+ */
 public record TravelStartRequest(
+		String tripNotes,
 		String sourceCity,
 		String destinationCity,
 		LocalDate departureDate,
@@ -13,7 +17,5 @@ public record TravelStartRequest(
 		int rooms,
 		TravelClass travelClass,
 		Integer maxBudgetInr,
-		Double minHotelRating,
-		Integer maxStops,
-		String tripNotes) {
+		Integer maxStops) {
 }

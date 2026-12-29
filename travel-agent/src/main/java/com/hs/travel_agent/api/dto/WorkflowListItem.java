@@ -8,4 +8,10 @@ public record WorkflowListItem(
 		WorkflowStage stage,
 		String approvalStatus,
 		long createdAtEpochMs) {
+
+	public boolean resumable() {
+		return stage != WorkflowStage.COMPLETED
+				&& stage != WorkflowStage.CANCELLED
+				&& stage != WorkflowStage.FAILED;
+	}
 }

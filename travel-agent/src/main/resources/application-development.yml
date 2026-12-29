@@ -1,5 +1,11 @@
 # Local development — Postgres via docker-compose.yml (host port 5432).
 spring:
+  config:
+    import: optional:file:.env[.properties]
+  web:
+    resources:
+      cache:
+        period: 0
   docker:
     compose:
       enabled: ${DOCKER_COMPOSE_ENABLED:true}
@@ -10,6 +16,18 @@ spring:
 
 app:
   integrations:
-    flights: mock
-    hotels: mock
-    weather: mock
+    flights: aviationstack
+    hotels: tavily
+    weather: weatherapi
+    flights-mcp:
+      api-key: ${AVIATIONSTACK_API_KEY:}
+    hotels-mcp:
+      transport: http
+      url: https://mcp.tavily.com/mcp/?tavilyApiKey=${TAVILY_API_KEY:}
+  langgraph:
+    checkpoint:
+      store: memory
+  hitl:
+    store: memory
+  llm:
+    enabled: false

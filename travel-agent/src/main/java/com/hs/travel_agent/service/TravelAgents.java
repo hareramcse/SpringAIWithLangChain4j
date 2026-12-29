@@ -37,14 +37,44 @@ public class TravelAgents {
 	}
 
 	public List<FlightOption> searchFlights(TravelRequirements req, String workflowId) {
+		return searchFlightOptions(req, workflowId).options();
+	}
+
+	public FlightSearchOutcome searchFlightOptions(TravelRequirements req, String workflowId) {
 		return tracer.trace("FlightAgent", workflowId, () -> {
-			List<FlightOption> options = OptionFilters.flights(flights.search(req), req);
-			if (options.isEmpty()) {
-				throw new IllegalStateException(
-						"No flights match your filters — try raising budget or allowing more stops");
+			var raw = flights.search(req);
+			if (raw.isEmpty()) {
+				return FlightSearchOutcome.of(List.of());
 			}
-			return options;
+			var filtered = OptionFilters.flights(raw, req);
+			if (!filtered.isEmpty()) {
+				return FlightSearchOutcome.of(filtered);
+			}
+			var scheduleMatch = OptionFilters.flightsIgnoringBudget(raw, req);
+			if (!scheduleMatch.isEmpty() && req.maxBudgetInr() != null) {
+				String note = "Found " + raw.size()
+						+ " flight schedule(s), but indicative fares exceed your ₹" + req.maxBudgetInr()
+						+ " budget (Aviationstack does not return live prices). Showing routes that match your other preferences — confirm fare before booking.";
+				return new FlightSearchOutcome(scheduleMatch, note);
+			}
+			if (!scheduleMatch.isEmpty()) {
+				return FlightSearchOutcome.of(scheduleMatch);
+			}
+			throw new IllegalStateException(filterMismatchHint(raw.size(), req));
 		});
+	}
+
+	private static String filterMismatchHint(int rawCount, TravelRequirements req) {
+		var parts = new java.util.ArrayList<String>();
+		if (req.maxStops() != null) {
+			parts.add(req.maxStops() == 0 ? "non-stop only" : "at most " + req.maxStops() + " stop(s)");
+		}
+		if (req.maxBudgetInr() != null) {
+			parts.add("max budget ₹" + req.maxBudgetInr());
+		}
+		String constraints = parts.isEmpty() ? "your filters" : String.join(" and ", parts);
+		return "Found " + rawCount + " flight schedule(s), but none match " + constraints
+				+ ". Try broader preferences (higher budget, allow stops, or a nearer date).";
 	}
 
 	public WeatherForecast forecast(TravelRequirements req, String workflowId) {
@@ -53,12 +83,7 @@ public class TravelAgents {
 
 	public List<HotelOption> searchHotels(TravelRequirements req, String workflowId) {
 		return tracer.trace("HotelAgent", workflowId, () -> {
-			List<HotelOption> options = OptionFilters.hotels(hotels.search(req), req);
-			if (options.isEmpty()) {
-				throw new IllegalStateException(
-						"No hotels match your filters — try lowering minimum rating or raising budget");
-			}
-			return options;
+			return OptionFilters.hotels(hotels.search(req), req);
 		});
 	}
 

@@ -47,6 +47,19 @@ public class InMemoryTravelHitlStore implements TravelHitlStore {
 	}
 
 	@Override
+	public void recordFinished(String workflowId, String contextJson, WorkflowStage terminalStage) {
+		String status = terminalStage == WorkflowStage.COMPLETED ? "APPROVED" : "REJECTED";
+		store.computeIfPresent(workflowId, (id, entry) -> new Entry(
+				new PendingHitl(
+						id,
+						entry.pending().graphThreadId(),
+						entry.pending().stage(),
+						status,
+						contextJson),
+				entry.createdAtEpochMs()));
+	}
+
+	@Override
 	public java.util.List<WorkflowListItem> listRecent(int limit) {
 		return store.values().stream()
 				.sorted(Comparator.comparingLong(Entry::createdAtEpochMs).reversed())

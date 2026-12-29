@@ -16,6 +16,7 @@
 	<properties>
 		<java.version>21</java.version>
 		<langgraph4j.version>1.9.15</langgraph4j.version>
+		<langchain4j.version>1.25.0-beta35</langchain4j.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -72,6 +73,11 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>dev.langchain4j</groupId>
+			<artifactId>langchain4j-open-ai-spring-boot4-starter</artifactId>
+			<version>${langchain4j.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>com.h2database</groupId>

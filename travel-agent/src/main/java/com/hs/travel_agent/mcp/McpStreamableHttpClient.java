@@ -51,7 +51,7 @@ public class McpStreamableHttpClient {
 			if (root.has("error")) {
 				throw new McpIntegrationException("MCP error: " + root.get("error"));
 			}
-			return extractStructuredJson(root);
+			return McpResponseParser.extractStructuredJson(root, jsonMapper);
 		} catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
 			throw new McpIntegrationException("MCP call failed: " + ex.getMessage(), ex);
@@ -111,27 +111,6 @@ public class McpStreamableHttpClient {
 			throw new McpIntegrationException("Unrecognized MCP response format");
 		}
 		return last;
-	}
-
-	private JsonNode extractStructuredJson(JsonNode rpcResponse) throws IOException {
-		JsonNode result = rpcResponse.get("result");
-		if (result == null) {
-			return rpcResponse;
-		}
-		JsonNode content = result.get("content");
-		if (content != null && content.isArray()) {
-			for (JsonNode block : content) {
-				if (block.hasNonNull("text")) {
-					String text = block.get("text").asText();
-					JsonNode parsed = jsonMapper.readTree(text);
-					if (parsed.has("json")) {
-						return parsed.get("json");
-					}
-					return parsed;
-				}
-			}
-		}
-		return result;
 	}
 
 	private static String truncate(String value, int max) {

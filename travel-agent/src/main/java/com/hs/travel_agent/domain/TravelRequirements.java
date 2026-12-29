@@ -13,5 +13,6 @@ public record TravelRequirements(
 		TravelClass travelClass,
 		Integer maxBudgetInr,
 		Double minHotelRating,
+		Integer hotelMaxBudgetInr,
 		Integer maxStops) implements Serializable {
 }

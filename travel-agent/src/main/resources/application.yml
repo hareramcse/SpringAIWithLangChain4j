@@ -1,4 +1,4 @@
-# Production (default) — live MCP / weather integrations; set DB_* and API keys in the environment.
+# Default — TripMate-aligned integrations; set DB_* and API keys in the environment.
 server:
   port: 8080
 
@@ -20,23 +20,31 @@ spring:
 
 app:
   integrations:
-    flights: octotrip
-    hotels: hasdata
-    weather: openweather
+    flights: aviationstack
+    hotels: tavily
+    weather: weatherapi
     flights-mcp:
-      url: https://mcp.octotrip.app/flights/mcp
+      api-key: ${AVIATIONSTACK_API_KEY:}
+      url: https://api.aviationstack.com/v1
     hotels-mcp:
-      url: https://mcp.hasdata.com/mcp?apis=booking
-      headers:
-        x-api-key: ${HASDATA_API_KEY:}
+      transport: http
+      url: https://mcp.tavily.com/mcp/?tavilyApiKey=${TAVILY_API_KEY:}
     weather-api:
       api-key: ${WEATHER_API_KEY:}
-      base-url: https://api.openweathermap.org
+      base-url: https://api.weatherapi.com/v1
   langgraph:
     checkpoint:
       store: postgres
   hitl:
     store: jdbc
+  llm:
+    enabled: ${LLM_ENABLED:true}
+
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: ${OPENAI_API_KEY:}
+      model-name: ${OPENAI_MODEL:gpt-4o-mini}
 
 management:
   endpoints:

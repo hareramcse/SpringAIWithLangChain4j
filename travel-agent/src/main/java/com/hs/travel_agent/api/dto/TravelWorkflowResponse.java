@@ -26,7 +26,12 @@ public record TravelWorkflowResponse(
 		InvoiceDetails quotation,
 		InvoiceDetails finalInvoice,
 		BookingReferences bookingReferences,
-		String advisorNotes) {
+		String advisorNotes,
+		String stepGuidance,
+		String stepSummary,
+		String flightIndicativeNote,
+		Boolean hotelWanted,
+		String tripNotes) {
 
 	public static TravelWorkflowResponse from(TravelWorkflowState state) {
 		if (state == null) {
@@ -53,6 +58,11 @@ public record TravelWorkflowResponse(
 				state.invoice(),
 				state.finalInvoice(),
 				state.bookingReferences(),
-				advisor);
+				advisor,
+				com.hs.travel_agent.hitl.HitlGuidance.forStage(state.pendingHitl()),
+				state.stepSummary(),
+				state.flightIndicativeNote(),
+				state.hotelWanted(),
+				state.tripNotes());
 	}
 }

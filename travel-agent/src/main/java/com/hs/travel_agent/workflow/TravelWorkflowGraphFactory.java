@@ -28,6 +28,8 @@ public class TravelWorkflowGraphFactory {
 	public static final String NODE_COLLECT = "collectTravelRequirements";
 	public static final String NODE_PARALLEL_SEARCH = "parallelFlightWeather";
 	public static final String NODE_FLIGHT_APPROVAL = "flightApproval";
+	public static final String NODE_HOTEL_OPT_IN = "hotelOptIn";
+	public static final String NODE_HOTEL_REQUIREMENTS = "hotelRequirements";
 	public static final String NODE_HOTEL_AGENT = "hotelAgent";
 	public static final String NODE_HOTEL_APPROVAL = "hotelApproval";
 	public static final String NODE_INVOICE_AGENT = "invoiceAgent";
@@ -60,7 +62,12 @@ public class TravelWorkflowGraphFactory {
 					var compile = CompileConfig.builder()
 							.checkpointSaver(checkpointSaver)
 							.releaseThread(false)
-							.interruptBefore(NODE_FLIGHT_APPROVAL, NODE_HOTEL_APPROVAL, NODE_FINAL_APPROVAL)
+							.interruptBefore(
+									NODE_FLIGHT_APPROVAL,
+									NODE_HOTEL_OPT_IN,
+									NODE_HOTEL_REQUIREMENTS,
+									NODE_HOTEL_APPROVAL,
+									NODE_FINAL_APPROVAL)
 							.build();
 					compiledGraph = graph = buildGraph().compile(compile);
 				}
@@ -74,6 +81,8 @@ public class TravelWorkflowGraphFactory {
 				.addNode(NODE_COLLECT, node_async(this::collectTravelRequirements))
 				.addNode(NODE_PARALLEL_SEARCH, node_async(this::parallelFlightWeather))
 				.addNode(NODE_FLIGHT_APPROVAL, node_async(this::flightApproval))
+				.addNode(NODE_HOTEL_OPT_IN, node_async(this::hotelOptIn))
+				.addNode(NODE_HOTEL_REQUIREMENTS, node_async(this::hotelRequirements))
 				.addNode(NODE_HOTEL_AGENT, node_async(this::hotelAgent))
 				.addNode(NODE_HOTEL_APPROVAL, node_async(this::hotelApproval))
 				.addNode(NODE_INVOICE_AGENT, node_async(this::invoiceAgent))
@@ -85,12 +94,29 @@ public class TravelWorkflowGraphFactory {
 				.addEdge(NODE_COLLECT, NODE_PARALLEL_SEARCH)
 				.addEdge(NODE_PARALLEL_SEARCH, NODE_FLIGHT_APPROVAL)
 				.addConditionalEdges(NODE_FLIGHT_APPROVAL, edge_async(s -> WorkflowPatches.routeHitl(
-						s.flightApproval(), s.stage(), "hotel", "rescan")),
-						Map.of("hotel", NODE_HOTEL_AGENT, "rescan", NODE_PARALLEL_SEARCH, "failed", NODE_COMPLETED, "cancelled", NODE_COMPLETED))
+						s.flightApproval(), s.stage(), "hotel_opt_in", "rescan")),
+						Map.of(
+								"hotel_opt_in", NODE_HOTEL_OPT_IN,
+								"rescan", NODE_PARALLEL_SEARCH,
+								"failed", NODE_COMPLETED,
+								"cancelled", NODE_COMPLETED))
+				.addConditionalEdges(NODE_HOTEL_OPT_IN, edge_async(this::routeAfterHotelOptIn),
+						Map.of(
+								"skip_hotel", NODE_INVOICE_AGENT,
+								"collect_requirements", NODE_HOTEL_REQUIREMENTS,
+								"failed", NODE_COMPLETED))
+				.addConditionalEdges(NODE_HOTEL_REQUIREMENTS, edge_async(this::routeAfterHotelRequirements),
+						Map.of(
+								"search_hotels", NODE_HOTEL_AGENT,
+								"failed", NODE_COMPLETED))
 				.addEdge(NODE_HOTEL_AGENT, NODE_HOTEL_APPROVAL)
 				.addConditionalEdges(NODE_HOTEL_APPROVAL, edge_async(s -> WorkflowPatches.routeHitl(
 						s.hotelApproval(), s.stage(), "invoice", "rescan_hotel")),
-						Map.of("invoice", NODE_INVOICE_AGENT, "rescan_hotel", NODE_HOTEL_AGENT, "failed", NODE_COMPLETED, "cancelled", NODE_COMPLETED))
+						Map.of(
+								"invoice", NODE_INVOICE_AGENT,
+								"rescan_hotel", NODE_HOTEL_AGENT,
+								"failed", NODE_COMPLETED,
+								"cancelled", NODE_COMPLETED))
 				.addEdge(NODE_INVOICE_AGENT, NODE_FINAL_APPROVAL)
 				.addConditionalEdges(NODE_FINAL_APPROVAL, edge_async(s -> WorkflowPatches.routeHitl(
 						s.finalApproval(), s.stage(), "book", "cancelled")),
@@ -111,14 +137,18 @@ public class TravelWorkflowGraphFactory {
 		var req = state.requireRequirements();
 		String id = state.workflowId();
 		try {
-			var flights = CompletableFuture.supplyAsync(() -> agents.searchFlights(req, id));
+			var flights = CompletableFuture.supplyAsync(() -> agents.searchFlightOptions(req, id));
 			var weather = CompletableFuture.supplyAsync(() -> agents.forecast(req, id));
 			CompletableFuture.allOf(flights, weather).join();
+			var flightOutcome = flights.join();
 			var m = WorkflowPatches.awaitingHitl(
 					WorkflowStage.AWAITING_FLIGHT_APPROVAL, HitlStage.FLIGHT, HitlDecision.PENDING);
-			m.put(TravelWorkflowState.FLIGHT_OPTIONS, flights.join());
+			m.put(TravelWorkflowState.FLIGHT_OPTIONS, flightOutcome.options());
 			m.put(TravelWorkflowState.WEATHER, weather.join());
 			m.put(TravelWorkflowState.ERROR_MESSAGE, null);
+			if (flightOutcome.indicativePriceNote() != null) {
+				m.put(TravelWorkflowState.FLIGHT_INDICATIVE_NOTE, flightOutcome.indicativePriceNote());
+			}
 			return m;
 		} catch (Exception ex) {
 			return WorkflowPatches.failed(ex.getMessage());
@@ -126,14 +156,85 @@ public class TravelWorkflowGraphFactory {
 	}
 
 	private Map<String, Object> flightApproval(TravelWorkflowState state) {
-		return WorkflowPatches.hitlDecision(
-				state.flightApproval(),
-				state.selectedFlight() != null,
-				"Flight approved but none selected",
-				WorkflowStage.HOTEL_SEARCH,
-				WorkflowStage.SEARCHING,
-				TravelWorkflowState.SELECTED_FLIGHT,
-				TravelWorkflowState.FLIGHT_APPROVAL);
+		return switch (state.flightApproval()) {
+			case APPROVED -> state.selectedFlight() != null
+					? afterFlightApproved()
+					: WorkflowPatches.failed("Flight approved but none selected");
+			case REJECTED -> {
+				var m = WorkflowPatches.patch();
+				m.put(TravelWorkflowState.SELECTED_FLIGHT, null);
+				m.put(TravelWorkflowState.FLIGHT_APPROVAL, HitlDecision.PENDING);
+				m.put(TravelWorkflowState.STAGE, WorkflowStage.SEARCHING);
+				yield m;
+			}
+			case PENDING -> WorkflowPatches.empty();
+		};
+	}
+
+	private static Map<String, Object> afterFlightApproved() {
+		var m = WorkflowPatches.patch();
+		m.put(TravelWorkflowState.STAGE, WorkflowStage.AWAITING_HOTEL_OPT_IN);
+		m.put(TravelWorkflowState.PENDING_HITL, HitlStage.HOTEL_OPT_IN);
+		m.put(TravelWorkflowState.HOTEL_OPT_IN_APPROVAL, HitlDecision.PENDING);
+		m.put(TravelWorkflowState.STEP_SUMMARY, null);
+		m.put(TravelWorkflowState.FLIGHT_INDICATIVE_NOTE, null);
+		return m;
+	}
+
+	private Map<String, Object> hotelOptIn(TravelWorkflowState state) {
+		return switch (state.hotelOptInApproval()) {
+			case PENDING -> WorkflowPatches.awaitingHitl(
+					WorkflowStage.AWAITING_HOTEL_OPT_IN, HitlStage.HOTEL_OPT_IN, null);
+			case APPROVED -> Boolean.FALSE.equals(state.hotelWanted())
+					? skipHotelToInvoice()
+					: WorkflowPatches.awaitingHitl(
+							WorkflowStage.AWAITING_HOTEL_REQUIREMENTS,
+							HitlStage.HOTEL_REQUIREMENTS,
+							HitlDecision.PENDING);
+			case REJECTED -> WorkflowPatches.failed("Hotel step cancelled");
+		};
+	}
+
+	private static Map<String, Object> skipHotelToInvoice() {
+		var m = WorkflowPatches.patch();
+		m.put(TravelWorkflowState.HOTEL_WANTED, false);
+		m.put(TravelWorkflowState.SELECTED_HOTEL, null);
+		m.put(TravelWorkflowState.HOTEL_APPROVAL, HitlDecision.APPROVED);
+		m.put(TravelWorkflowState.PENDING_HITL, null);
+		m.put(TravelWorkflowState.STAGE, WorkflowStage.QUOTATION_READY);
+		return m;
+	}
+
+	private String routeAfterHotelOptIn(TravelWorkflowState state) {
+		if (state.stage() == WorkflowStage.FAILED) {
+			return "failed";
+		}
+		if (state.hotelOptInApproval() == HitlDecision.APPROVED) {
+			return Boolean.FALSE.equals(state.hotelWanted()) ? "skip_hotel" : "collect_requirements";
+		}
+		return "failed";
+	}
+
+	private Map<String, Object> hotelRequirements(TravelWorkflowState state) {
+		return switch (state.hotelRequirementsApproval()) {
+			case PENDING -> WorkflowPatches.awaitingHitl(
+					WorkflowStage.AWAITING_HOTEL_REQUIREMENTS, HitlStage.HOTEL_REQUIREMENTS, null);
+			case APPROVED -> {
+				var m = WorkflowPatches.patch();
+				m.put(TravelWorkflowState.HOTEL_WANTED, true);
+				m.put(TravelWorkflowState.PENDING_HITL, null);
+				m.put(TravelWorkflowState.STAGE, WorkflowStage.HOTEL_SEARCH);
+				yield m;
+			}
+			case REJECTED -> WorkflowPatches.failed("Hotel requirements step cancelled");
+		};
+	}
+
+	private String routeAfterHotelRequirements(TravelWorkflowState state) {
+		if (state.stage() == WorkflowStage.FAILED) {
+			return "failed";
+		}
+		return state.hotelRequirementsApproval() == HitlDecision.APPROVED ? "search_hotels" : "failed";
 	}
 
 	private Map<String, Object> hotelAgent(TravelWorkflowState state) {
@@ -196,18 +297,24 @@ public class TravelWorkflowGraphFactory {
 		} catch (Exception ex) {
 			error = "Flight booking failed: " + ex.getMessage();
 		}
-		try {
-			hotelRef = bookingProvider.bookHotel(state.selectedHotel(), passengers);
-			hotelOk = true;
-		} catch (Exception ex) {
-			error = (error == null ? "" : error + "; ") + "Hotel booking failed: " + ex.getMessage();
+		boolean skipHotel = Boolean.FALSE.equals(state.hotelWanted()) || state.selectedHotel() == null;
+		if (skipHotel) {
+			hotelOk = false;
+			hotelRef = null;
+		} else {
+			try {
+				hotelRef = bookingProvider.bookHotel(state.selectedHotel(), passengers);
+				hotelOk = true;
+			} catch (Exception ex) {
+				error = (error == null ? "" : error + "; ") + "Hotel booking failed: " + ex.getMessage();
+			}
 		}
-		if (!flightOk && !hotelOk) {
+		if (!flightOk) {
 			return WorkflowPatches.failed(error != null ? error : "Booking failed");
 		}
 		var m = WorkflowPatches.patch();
 		m.put(TravelWorkflowState.BOOKING_REFERENCES, new BookingReferences(flightRef, hotelRef, flightOk, hotelOk));
-		if (!flightOk || !hotelOk) {
+		if (!skipHotel && !hotelOk) {
 			m.put(TravelWorkflowState.ERROR_MESSAGE, error);
 			m.put(TravelWorkflowState.STAGE, WorkflowStage.FAILED);
 		}
@@ -219,7 +326,7 @@ public class TravelWorkflowGraphFactory {
 			return "failed";
 		}
 		var refs = state.bookingReferences();
-		return refs != null && refs.flightBooked() && refs.hotelBooked() ? "invoice" : "failed";
+		return refs != null && refs.flightBooked() ? "invoice" : "failed";
 	}
 
 	private Map<String, Object> invoiceGeneration(TravelWorkflowState state) {

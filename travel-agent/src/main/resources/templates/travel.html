@@ -3,6 +3,7 @@
 <head>
 	<meta charset="UTF-8"/>
 	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<link rel="icon" href="data:,"/>
 	<title>Travel booking · Travel Agent</title>
 	<link rel="stylesheet" th:href="@{/css/travel.css}" href="/css/travel.css"/>
 </head>
@@ -12,7 +13,7 @@
 		<div class="app-header__logo" aria-hidden="true">✈</div>
 		<div>
 			<h1>Travel Agent</h1>
-			<p>Plan your trip — flights, hotels, weather, and booking in one guided workflow</p>
+			<p>Describe your trip in natural language — we list matching flights and hotels, then you confirm each step</p>
 		</div>
 	</div>
 </header>
@@ -21,73 +22,18 @@
 	<div id="globalAlert" class="alert alert--error hidden" role="alert"></div>
 
 	<section class="panel" id="startSection">
-		<h2 class="panel__title">Where do you want to go?</h2>
-		<p class="panel__subtitle">Choose your route and dates. We’ll search flights and weather, then help you pick a hotel and confirm booking.</p>
-
-		<div class="trip-grid">
-			<div class="field">
-				<label for="source">From</label>
-				<select id="source"></select>
-			</div>
-			<div class="field">
-				<label for="destination">To</label>
-				<select id="destination"></select>
-			</div>
-			<div class="field">
-				<label for="departure">Depart</label>
-				<input id="departure" type="date"/>
-			</div>
-			<div class="field">
-				<label for="return">Return</label>
-				<input id="return" type="date"/>
-			</div>
-			<div class="field">
-				<label for="passengers">Passengers</label>
-				<input id="passengers" type="number" value="2" min="1" max="9"/>
-			</div>
-			<div class="field">
-				<label for="rooms">Rooms</label>
-				<input id="rooms" type="number" value="1" min="1" max="5"/>
-			</div>
-			<div class="field">
-				<label for="travelClass">Cabin</label>
-				<select id="travelClass">
-					<option value="ECONOMY">Economy</option>
-					<option value="PREMIUM_ECONOMY">Premium economy</option>
-					<option value="BUSINESS">Business</option>
-				</select>
-			</div>
-			<div class="field">
-				<label for="maxBudget">Max budget (₹, optional)</label>
-				<input id="maxBudget" type="number" min="1000" step="500" placeholder="No limit"/>
-			</div>
-			<div class="field">
-				<label for="minRating">Min hotel rating</label>
-				<input id="minRating" type="number" min="0" max="5" step="0.5" placeholder="Any"/>
-			</div>
-			<div class="field">
-				<label for="maxStops">Max stops</label>
-				<select id="maxStops">
-					<option value="">Any</option>
-					<option value="0">Non-stop only</option>
-					<option value="1">Up to 1 stop</option>
-				</select>
-			</div>
-			<div class="field field--wide">
-				<label for="tripNotes">Trip notes (optional)</label>
-				<input id="tripNotes" type="text" placeholder="e.g. from Bengaluru to Goa"/>
-			</div>
+		<h2 class="panel__title">Book a flight</h2>
+		<p class="panel__subtitle">Example: Book a flight for 2 adults from Bangalore to Delhi in business class on 2 January 2027. Non-stop and under ₹20,000.</p>
+		<div class="field field--wide">
+			<label for="tripNotes">Your request</label>
+			<textarea id="tripNotes" rows="4" placeholder="Route, dates, passengers, cabin, max price, non-stop…"></textarea>
 		</div>
-
+		<div class="form-actions">
+			<button type="button" class="btn btn--primary" id="startContinueBtn">Search flights</button>
+		</div>
 		<div class="recent-box" id="recentTrips">
 			<h3 class="recent-box__title">Recent trips</h3>
-			<p class="panel__subtitle">Resume a booking you started earlier.</p>
 			<ul class="recent-list" id="recentList"></ul>
-		</div>
-
-		<div class="form-actions">
-			<button type="button" class="btn btn--primary" id="startBtn">Search &amp; start booking</button>
-			<span class="panel__subtitle" style="margin: 0;">You’ll approve each step before we book anything.</span>
 		</div>
 	</section>
 
@@ -115,8 +61,15 @@
 
 		<h2 class="panel__title" id="hitlTitle">Your trip</h2>
 		<p class="panel__subtitle" id="hitlSubtitle"></p>
+		<p class="hitl-guidance hidden" id="hitlGuidance"></p>
+		<p class="hitl-interpretation hidden" id="hitlInterpretation"></p>
 
-		<div id="compareBlock" class="hidden"></div>
+		<div class="hitl-nl hidden" id="hitlNlBlock">
+			<label for="hitlMessage" id="hitlMessageLabel">Hotel preferences</label>
+			<textarea id="hitlMessage" rows="3" placeholder="e.g. 4-star hotel under ₹12,000 for 5 nights"></textarea>
+			<button type="button" class="btn btn--primary" id="hitlContinueBtn">Search hotels</button>
+		</div>
+
 		<div id="choiceBlock" class="hidden"></div>
 		<div id="quotationBlock" class="hidden"></div>
 		<div id="invoiceActions" class="hidden"></div>
@@ -125,6 +78,6 @@
 	</section>
 </main>
 
-<script th:src="@{/js/travel.js}" src="/js/travel.js"></script>
+<script th:src="@{/js/travel.js(v=20251230d)}" src="/js/travel.js?v=20251230d"></script>
 </body>
 </html>
