@@ -39,7 +39,7 @@ app:
   security:
     api-key: ${API_KEY:}
 
-# Langfuse OTLP — set values here or via env (env wins). Disable export: LANGFUSE_ENABLED=false
+# --- Langfuse (OTLP traces) — replace placeholders or set LANGFUSE_* env vars ---
 langfuse:
   base-url: ${LANGFUSE_BASE_URL:https://us.cloud.langfuse.com}
   secret-key: ${LANGFUSE_SECRET_KEY:sk-lf-REPLACE_ME}

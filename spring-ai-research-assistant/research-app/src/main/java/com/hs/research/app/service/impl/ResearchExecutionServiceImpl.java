@@ -65,25 +65,10 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 
 		boolean useSemanticCache = semanticCacheEnabled && !skipCache && !resumeGraph;
 		if (useSemanticCache) {
-			notify(runId, "CACHE");
-			Optional<CachedResearchPayload> cached = cacheService.lookup(safeQuestion);
+			Optional<ResearchResponse> cached = lookupSemanticCache(
+					runId, safeQuestion, usageBefore, uploadedFilename, chunksIngested);
 			if (cached.isPresent()) {
-				log.info("cache hit");
-				CachedResearchPayload hit = cached.get();
-				RunUsage usage = CostTracker.delta(usageBefore, costTracker.snapshot());
-				String model = modelRouter.getRoutedModelName(safeQuestion);
-				ResearchResponse.EvalScores eval = notifyEval(runId,
-						scoreIfPossible(safeQuestion, hit.report()));
-				return new ResearchResponse(
-						"CACHED",
-						hit.report(),
-						hit.review(),
-						hit.researchBrief(),
-						null,
-						buildMetadata("CACHE_HIT", "hit", model, 0, 0,
-								usage, uploadedFilename, chunksIngested),
-						null,
-						eval);
+				return cached.get();
 			}
 		}
 
@@ -133,6 +118,33 @@ public class ResearchExecutionServiceImpl implements ResearchExecutionService {
 						chunksIngested),
 				result.approvalPipelineId(),
 				eval);
+	}
+
+	private Optional<ResearchResponse> lookupSemanticCache(
+			String runId,
+			String safeQuestion,
+			UsageSnapshot usageBefore,
+			String uploadedFilename,
+			Integer chunksIngested) {
+		notify(runId, "CACHE");
+		Optional<CachedResearchPayload> cached = cacheService.lookup(safeQuestion);
+		if (cached.isEmpty()) {
+			return Optional.empty();
+		}
+		log.info("cache hit");
+		CachedResearchPayload hit = cached.get();
+		RunUsage usage = CostTracker.delta(usageBefore, costTracker.snapshot());
+		String model = modelRouter.getRoutedModelName(safeQuestion);
+		EvalScores eval = notifyEval(runId, scoreIfPossible(safeQuestion, hit.report()));
+		return Optional.of(new ResearchResponse(
+				"CACHED",
+				hit.report(),
+				hit.review(),
+				hit.researchBrief(),
+				null,
+				buildMetadata("CACHE_HIT", "hit", model, 0, 0, usage, uploadedFilename, chunksIngested),
+				null,
+				eval));
 	}
 
 	private EvalScores scoreIfPossible(String question, String report) {

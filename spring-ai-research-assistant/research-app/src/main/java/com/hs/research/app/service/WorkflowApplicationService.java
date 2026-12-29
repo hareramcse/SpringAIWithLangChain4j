@@ -1,5 +1,6 @@
 package com.hs.research.app.service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -65,18 +66,8 @@ public class WorkflowApplicationService {
 	}
 
 	public WorkflowRunAccepted startAsync(String question, boolean skipCache) {
-		WorkflowExecution created = stateMachine.createWorkflow(question);
-		long workflowId = created.getId();
-		String runId = runRegistry.create(workflowId);
-		workflowRunContext.bind(runId, workflowId);
-
-		researchRunExecutor.execute(() -> {
-			try {
-				executePipeline(workflowId, question, skipCache, runId, false);
-			} finally {
-				workflowRunContext.unbind(runId);
-			}
-		});
+		long workflowId = stateMachine.createWorkflow(question).getId();
+		String runId = enqueuePipeline(workflowId, question, skipCache, false);
 		return new WorkflowRunAccepted(workflowId, runId);
 	}
 
@@ -88,7 +79,7 @@ public class WorkflowApplicationService {
 		return stateMachine.getExecution(workflowId);
 	}
 
-	public java.util.List<WorkflowAuditEntry> getAudit(long workflowId) {
+	public List<WorkflowAuditEntry> getAudit(long workflowId) {
 		return auditRepository.findByWorkflowIdOrderByTimestampAsc(workflowId);
 	}
 
@@ -100,17 +91,22 @@ public class WorkflowApplicationService {
 		if (!execution.getCurrentState().isResumable()) {
 			throw new WorkflowNotResumableException(workflowId, execution.getCurrentState().name());
 		}
+		String question = execution.getQuestion();
+		String runId = enqueuePipeline(workflowId, question, true, true);
+		return new WorkflowRunAccepted(workflowId, runId);
+	}
+
+	private String enqueuePipeline(long workflowId, String question, boolean skipCache, boolean resumeGraph) {
 		String runId = runRegistry.create(workflowId);
 		workflowRunContext.bind(runId, workflowId);
-		String question = execution.getQuestion();
 		researchRunExecutor.execute(() -> {
 			try {
-				executePipeline(workflowId, question, true, runId, true);
+				executePipeline(workflowId, question, skipCache, runId, resumeGraph);
 			} finally {
 				workflowRunContext.unbind(runId);
 			}
 		});
-		return new WorkflowRunAccepted(workflowId, runId);
+		return runId;
 	}
 
 	private void executePipeline(

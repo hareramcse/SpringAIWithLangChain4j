@@ -274,21 +274,32 @@ public class OrchestratorServiceImpl implements OrchestratorService {
 			String runId) throws GraphStateException {
 		AsyncGenerator<NodeOutput<ResearchPipelineState>> generator = graph.stream(input, config);
 		for (NodeOutput<ResearchPipelineState> output : generator) {
-			if (runId == null || runId.isBlank() || output == null) {
-				continue;
-			}
-			if (!output.isSTART() && !output.isEND()) {
-				String node = output.node();
-				if (node != null && !node.isBlank()) {
-					log.debug("{}node {}", PipelineLog.prefix(runId), node);
-					runEvents.publishGraphNode(runId, node);
-					String phase = GRAPH_NODE_PHASE.get(node);
-					if (phase != null) {
-						progress.onPhase(runId, phase);
-					}
-				}
-			}
+			onGraphNodeOutput(output, runId);
 		}
+		return resolveGraphResult(generator, graph, input, config);
+	}
+
+	private void onGraphNodeOutput(NodeOutput<ResearchPipelineState> output, String runId) {
+		if (!StringUtils.hasText(runId) || output == null || output.isSTART() || output.isEND()) {
+			return;
+		}
+		String node = output.node();
+		if (!StringUtils.hasText(node)) {
+			return;
+		}
+		log.debug("{}node {}", PipelineLog.prefix(runId), node);
+		runEvents.publishGraphNode(runId, node);
+		String phase = GRAPH_NODE_PHASE.get(node);
+		if (phase != null) {
+			progress.onPhase(runId, phase);
+		}
+	}
+
+	private static GraphResult resolveGraphResult(
+			AsyncGenerator<NodeOutput<ResearchPipelineState>> generator,
+			CompiledGraph<ResearchPipelineState> graph,
+			GraphInput input,
+			RunnableConfig config) throws GraphStateException {
 		Object resultValue = AsyncGenerator.resultValue(generator).orElse(null);
 		if (resultValue != null) {
 			return GraphResult.from(resultValue);

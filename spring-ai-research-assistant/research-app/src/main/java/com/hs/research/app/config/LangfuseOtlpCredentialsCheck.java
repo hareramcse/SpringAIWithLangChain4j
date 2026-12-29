@@ -14,9 +14,11 @@ import org.springframework.util.StringUtils;
  */
 @Component
 @ConditionalOnProperty(name = "management.tracing.export.otlp.enabled", havingValue = "true")
-class LangfuseOtlpCredentialsCheck {
+public class LangfuseOtlpCredentialsCheck {
 
 	private static final Logger log = LoggerFactory.getLogger(LangfuseOtlpCredentialsCheck.class);
+
+	private static final String PLACEHOLDER = "REPLACE_ME";
 
 	@Value("${langfuse.secret-key:}")
 	private String secretKey;
@@ -29,24 +31,29 @@ class LangfuseOtlpCredentialsCheck {
 
 	@EventListener(ApplicationReadyEvent.class)
 	void warnIfMisconfigured() {
-		if (!StringUtils.hasText(secretKey)) {
-			log.warn(
-					"Langfuse OTLP: LANGFUSE_SECRET_KEY is empty. Set the secret key (sk-lf-...) from Langfuse project settings.");
+		validateSecretKey();
+		validateProjectId();
+		if (StringUtils.hasText(baseUrl)) {
+			log.info("Langfuse OTLP: traces → {} (host must match your Langfuse region)", baseUrl);
 		}
-		else if (secretKey.startsWith("pk-lf-")) {
-			log.warn(
-					"Langfuse OTLP: LANGFUSE_SECRET_KEY looks like a public key (pk-lf-). Use the secret key (sk-lf-...) for Bearer auth.");
+	}
+
+	private void validateSecretKey() {
+		if (!StringUtils.hasText(secretKey) || secretKey.contains(PLACEHOLDER)) {
+			log.warn("Langfuse OTLP: set langfuse.secret-key / LANGFUSE_SECRET_KEY (sk-lf-... from project settings).");
+			return;
+		}
+		if (secretKey.startsWith("pk-lf-")) {
+			log.warn("Langfuse OTLP: use the secret key (sk-lf-...), not the public key (pk-lf-...), for Bearer auth.");
 		}
 		else if (!secretKey.startsWith("sk-lf-")) {
-			log.warn("Langfuse OTLP: LANGFUSE_SECRET_KEY should start with sk-lf-; check the value from Langfuse.");
+			log.warn("Langfuse OTLP: secret key should start with sk-lf-.");
 		}
-		if (!StringUtils.hasText(projectId)) {
-			log.warn(
-					"Langfuse OTLP: LANGFUSE_PROJECT_ID is empty. Langfuse requires the langfuse-project-id header — without it exports return HTTP 401.");
-		}
-		if (StringUtils.hasText(baseUrl)) {
-			log.info("Langfuse OTLP: exporting traces to {} (region must match your project; US projects use https://us.cloud.langfuse.com)",
-					baseUrl);
+	}
+
+	private void validateProjectId() {
+		if (!StringUtils.hasText(projectId) || projectId.contains(PLACEHOLDER)) {
+			log.warn("Langfuse OTLP: set langfuse.project-id / LANGFUSE_PROJECT_ID (OTLP header; missing → HTTP 401).");
 		}
 	}
 

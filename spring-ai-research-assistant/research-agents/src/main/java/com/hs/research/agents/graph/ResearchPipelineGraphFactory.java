@@ -323,8 +323,7 @@ public class ResearchPipelineGraphFactory {
 					state.report(),
 					state.reviewJson(),
 					state.overallScore(),
-					"Review score (" + state.overallScore()
-							+ ") below threshold (" + humanReviewThreshold + ")",
+					hitlThresholdReason(state),
 					null);
 			log.info("{}HITL queued (no checkpoint saver) pipelineId={} score={}",
 					PipelineLog.prefix(state.runId()), pipelineId, state.overallScore());
@@ -335,6 +334,10 @@ public class ResearchPipelineGraphFactory {
 		log.warn("{}HITL interrupt expected — node ran without decision",
 				PipelineLog.prefix(state.runId()));
 		return Map.of(ResearchPipelineState.STATUS, "AWAITING_APPROVAL");
+	}
+
+	private String hitlThresholdReason(ResearchPipelineState state) {
+		return "Review score (" + state.overallScore() + ") below threshold (" + humanReviewThreshold + ")";
 	}
 
 	private String routeAfterHumanApproval(ResearchPipelineState state) {
@@ -352,13 +355,18 @@ public class ResearchPipelineGraphFactory {
 	}
 
 	private String routeAfterResearch(ResearchPipelineState state) {
-		if ("NONE".equals(state.researcherConfidence())
-				|| KnowledgeBaseGrounding.isInsufficient(state.researchBrief())
-				|| (state.researchBrief() != null
-						&& state.researchBrief().contains("No relevant information found"))) {
-			return "no_data";
+		return lacksUsableResearch(state) ? "no_data" : "continue";
+	}
+
+	private static boolean lacksUsableResearch(ResearchPipelineState state) {
+		if ("NONE".equals(state.researcherConfidence())) {
+			return true;
 		}
-		return "continue";
+		String brief = state.researchBrief();
+		if (KnowledgeBaseGrounding.isInsufficient(brief)) {
+			return true;
+		}
+		return brief != null && brief.contains("No relevant information found");
 	}
 
 	private String routeAfterCorrectiveRag(ResearchPipelineState state) {
