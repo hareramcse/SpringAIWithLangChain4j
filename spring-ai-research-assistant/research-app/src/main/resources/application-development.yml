@@ -39,6 +39,24 @@ app:
   security:
     api-key: ${API_KEY:}
 
+# Langfuse OTLP — set values here or via env (env wins). Disable export: LANGFUSE_ENABLED=false
+langfuse:
+  base-url: ${LANGFUSE_BASE_URL:https://us.cloud.langfuse.com}
+  secret-key: ${LANGFUSE_SECRET_KEY:sk-lf-REPLACE_ME}
+  public-key: ${LANGFUSE_PUBLIC_KEY:REPLACE_ME}
+  project-id: ${LANGFUSE_PROJECT_ID:REPLACE_ME}
+
+management:
+  tracing:
+    export:
+      otlp:
+        enabled: ${LANGFUSE_ENABLED:true}
+  logging:
+    export:
+      otlp:
+        # Traces-only OTLP to Langfuse; log export needs its own endpoint/headers
+        enabled: false
+
 springdoc:
   api-docs:
     enabled: true
@@ -59,3 +77,5 @@ logging:
     com.hs.research.agents.service.impl.OrchestratorServiceImpl: DEBUG
     dev.langchain4j: WARN
     org.bsc.langgraph4j: INFO
+    # OTLP export issues (missing keys): WARN lines from OpenTelemetry exporter
+    io.opentelemetry.exporter.internal.http: WARN

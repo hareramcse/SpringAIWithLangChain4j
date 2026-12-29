@@ -125,4 +125,24 @@ curl -s -X POST http://localhost:8080/api/research/runs \
 - Set strong **`DB_*`**; async run status is stored in **`research_async_runs`** (Flyway V3) so poll/resume survives restarts and works across instances (SSE subscribers remain per instance).  
 - HITL requests persist via **`human_approval_requests`** when the JDBC store is active.  
 - **Observability:** `docker compose up -d` → Prometheus (:9090) + Grafana (:3000); scrape `/actuator/prometheus`. In-app LLM USD/traces: `/api/admin/*` (in-memory, not Prometheus).  
-- **Optional Langfuse / OTLP traces:** `LANGFUSE_ENABLED=true` plus keys and endpoint in `application.yml` (`management.opentelemetry.tracing.export.otlp`).
+### Langfuse traces (development)
+
+**`SPRING_PROFILES_ACTIVE=development`** turns OTLP export **on** (`LANGFUSE_ENABLED` defaults to `true`). Set env vars from the Langfuse project screen (`langfuse.env.example`):
+
+```bash
+export LANGFUSE_SECRET_KEY=sk-lf-...
+export LANGFUSE_PUBLIC_KEY=pk-lf-...    # not used for OTLP; optional
+export LANGFUSE_BASE_URL=https://cloud.langfuse.com
+export LANGFUSE_PROJECT_ID=...        # Settings → Project ID
+export OPENAI_API_KEY=sk-...
+export SPRING_PROFILES_ACTIVE=development
+mvn -pl research-app spring-boot:run
+```
+
+OTLP endpoint: `{LANGFUSE_BASE_URL}/api/public/otel/v1/traces` unless `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set.
+
+**HTTP 401** almost always means missing/wrong `LANGFUSE_PROJECT_ID`, wrong data region (`LANGFUSE_BASE_URL` must match the host shown in Langfuse UI — US projects use `https://us.cloud.langfuse.com`), or using `pk-lf-` instead of `sk-lf-` for `LANGFUSE_SECRET_KEY`.
+
+Run a research job → Langfuse **Tracing** → `research.execute` and `gen_ai.*` spans. **`LANGFUSE_ENABLED=false`** to disable.
+
+**Self-hosted Langfuse** is not in this repo’s `docker-compose.yml` (it needs its own stack and collides with Grafana on port 3000). Use [Langfuse’s official docker compose](https://langfuse.com/self-hosting/deployment/docker-compose) in a separate folder, map UI to another port if needed, then set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and API keys on the app.

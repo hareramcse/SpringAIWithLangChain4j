@@ -366,7 +366,12 @@
             <tr><td><code>app.hitl.force-pause</code></td><td>If true, always pause at human approval after reviewer (dev default true)</td></tr>
             <tr><td><code>app.langgraph.checkpoint.enabled</code></td><td>Postgres checkpoint saver + HITL interrupt (default true)</td></tr>
             <tr><td><code>app.cache.enabled</code></td><td>Semantic cache before graph (off in default profile; on in development)</td></tr>
-            <tr><td><code>LANGFUSE_ENABLED</code></td><td>Optional OTLP trace export (see <code>application.yml</code>)</td></tr>
+            <tr><td><code>LANGFUSE_SECRET_KEY</code></td><td>From Langfuse UI — OTLP <code>Authorization: Bearer</code></td></tr>
+            <tr><td><code>LANGFUSE_PUBLIC_KEY</code></td><td>Shown in UI; not used by this app’s OTLP export</td></tr>
+            <tr><td><code>LANGFUSE_BASE_URL</code></td><td>From UI (e.g. <code>https://cloud.langfuse.com</code>) → OTLP at <code>/api/public/otel/v1/traces</code></td></tr>
+            <tr><td><code>LANGFUSE_PROJECT_ID</code></td><td>Project settings — required OTLP header</td></tr>
+            <tr><td><code>LANGFUSE_ENABLED</code></td><td>Dev default <code>true</code>; prod <code>false</code></td></tr>
+            <tr><td><code>OTEL_EXPORTER_OTLP_TRACES_ENDPOINT</code></td><td>Optional full traces URL (overrides <code>LANGFUSE_BASE_URL</code> path)</td></tr>
           </tbody>
         </table>
         <h3>Run locally</h3>
@@ -375,6 +380,24 @@ mvn install -DskipTests
 set OPENAI_API_KEY=sk-...
 set SPRING_PROFILES_ACTIVE=development
 mvn -pl research-app spring-boot:run</pre>
+      </div>
+
+      <div class="card">
+        <h2>Langfuse (LLM traces)</h2>
+        <p>
+          Development profile enables OTLP export by default. Set
+          <code>LANGFUSE_SECRET_KEY</code>, <code>LANGFUSE_BASE_URL</code>, and <code>LANGFUSE_PROJECT_ID</code>
+          from your Langfuse project (see <code>langfuse.env.example</code>).
+        </p>
+        <ol>
+          <li>Start app with <code>SPRING_PROFILES_ACTIVE=development</code>.</li>
+          <li>Run a research pipeline (<code>POST /api/research/runs</code>).</li>
+          <li>Open Langfuse → <strong>Tracing</strong> → latest trace (expect <code>research.execute</code> and
+            <code>gen_ai</code> child spans).</li>
+        </ol>
+        <p>Self-hosted Langfuse: use the official Langfuse docker compose separately (not bundled here); point
+          <code>OTEL_EXPORTER_OTLP_TRACES_ENDPOINT</code> at your instance. No keys:
+          <code>LANGFUSE_ENABLED=false</code>.</p>
       </div>
 
       <div class="card">
