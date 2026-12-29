@@ -5,7 +5,7 @@ Multi-module Spring Boot application for **research Q&A** over a pgvector knowle
 ## Quick start
 
 ```bash
-docker compose up -d                        # pgvector Postgres on localhost:5433
+docker compose up -d                        # Postgres + Prometheus + Grafana (db-only: postgres-research)
 export OPENAI_API_KEY=sk-...
 export SPRING_PROFILES_ACTIVE=development   # can auto-start compose Postgres if engine is up
 mvn install -DskipTests
@@ -23,19 +23,19 @@ With `development`, Spring can start **`docker-compose.yml`** for you (`DOCKER_C
 
 ### Metrics stack (Prometheus + Grafana)
 
-With the app running on **8080** on your machine:
+With the app on **8080**:
 
 ```bash
-docker compose --profile observability up -d   # Postgres optional; adds Prometheus + Grafana
+docker compose up -d   # Postgres + Prometheus + Grafana
 ```
 
 | URL | Purpose |
 |-----|---------|
-| http://localhost:9090 | Prometheus — scrapes `host.docker.internal:8080/actuator/prometheus` |
-| http://localhost:3000 | Grafana — login `admin` / `admin`, Prometheus datasource pre-provisioned |
+| http://localhost:9090 | Prometheus — scrapes host app on :8080 (`observability/prometheus.yml`) |
+| http://localhost:3000 | Grafana — `admin` / `admin` |
 
-In Grafana: **Explore** → Prometheus → e.g. `http_server_requests_seconds_count`, `jvm_memory_used_bytes`.  
-LLM cost/trace detail for the console: `GET /api/admin/costs` and `/api/admin/traces` (optional `X-API-Key`).
+Grafana ships with the **Prometheus** datasource; create your own dashboards in the UI.  
+LLM cost/trace detail (not in Prometheus): `GET /api/admin/costs`, `/api/admin/traces` (optional `X-API-Key`).
 
 **Optional app image** (not wired into compose): `docker build -t research-app .` then run with `OPENAI_API_KEY` and `DB_URL=jdbc:postgresql://host.docker.internal:5433/research_db` (+ matching `DB_HOST` / `DB_*`).
 
@@ -114,5 +114,5 @@ curl -s -X POST http://localhost:8080/api/research/runs \
 - Set **`API_KEY`** — all `/api/*` routes require `X-API-Key` (console Settings; SSE uses `?apiKey=`). `/actuator/health` stays public for probes.  
 - Set strong **`DB_*`**; async run status is stored in **`research_async_runs`** (Flyway V3) so poll/resume survives restarts and works across instances (SSE subscribers remain per instance).  
 - HITL requests persist via **`human_approval_requests`** when the JDBC store is active.  
-- **Observability:** scrape `/actuator/prometheus` (Micrometer); use `docker compose --profile observability` for Prometheus + Grafana. In-app LLM costs/traces: `/api/admin/*`. Optional Langfuse via OTLP in `application.yml`.  
+- **Observability:** `docker compose up -d` → Prometheus (:9090) + Grafana (:3000); scrape `/actuator/prometheus`. In-app LLM costs/traces: `/api/admin/*`. Optional Langfuse via OTLP in `application.yml`.  
 - Optional Langfuse: `LANGFUSE_ENABLED`, keys, and OTLP endpoint (see `application.yml` telemetry section).
