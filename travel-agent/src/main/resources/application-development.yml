@@ -1,4 +1,4 @@
-# Local development — Postgres + Compose (see application.yml for integrations).
+# Learning / local: mocks + Postgres (see LEARNING.md).
 spring:
   config:
     import: optional:file:.env[.properties]
@@ -15,5 +15,9 @@ spring:
     password: ${DB_PASSWORD:password}
 
 app:
+  integrations:
+    flights: mock
+    hotels: mock
+    weather: mock
   llm:
     enabled: false

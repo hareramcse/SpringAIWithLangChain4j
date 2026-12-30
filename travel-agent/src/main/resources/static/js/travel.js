@@ -3,8 +3,7 @@
 		INITIALIZED: "Starting",
 		SEARCHING: "Searching flights",
 		AWAITING_FLIGHT_APPROVAL: "Choose flight",
-		AWAITING_HOTEL_OPT_IN: "Hotel?",
-		AWAITING_HOTEL_REQUIREMENTS: "Describe hotel",
+		AWAITING_HOTEL_REQUIREMENTS: "Hotel (optional)",
 		HOTEL_SEARCH: "Searching hotels",
 		AWAITING_HOTEL_APPROVAL: "Choose hotel",
 		QUOTATION_READY: "Invoice",
@@ -17,7 +16,7 @@
 
 	const STEP_STAGES = [
 		["INITIALIZED", "SEARCHING", "AWAITING_FLIGHT_APPROVAL"],
-		["AWAITING_HOTEL_OPT_IN", "AWAITING_HOTEL_REQUIREMENTS", "HOTEL_SEARCH", "AWAITING_HOTEL_APPROVAL"],
+		["AWAITING_HOTEL_REQUIREMENTS", "HOTEL_SEARCH", "AWAITING_HOTEL_APPROVAL"],
 		["QUOTATION_READY", "AWAITING_FINAL_BOOKING_APPROVAL"],
 		["BOOKING", "COMPLETED"],
 	];
@@ -468,51 +467,30 @@
 			return;
 		}
 
-		if (pending === "HOTEL_OPT_IN") {
-			sectionTitle.textContent = "Add a hotel?";
+		if (pending === "HOTEL_REQUIREMENTS" || pending === "HOTEL_OPT_IN") {
 			const dest = data.requirements?.destinationCity || "your destination";
-			sectionSub.textContent = "Your flight is saved. Do you want to search for a hotel in " + dest + "?";
-			actions.innerHTML =
-				backButtonHtml() +
-				'<button type="button" class="btn btn--primary" id="hotelYesBtn">Yes, find hotels</button>' +
-				'<button type="button" class="btn btn--secondary" id="hotelNoBtn">No, continue to invoice</button>';
-			wireBack(() =>
-				runAction(() => api("/api/travel/" + workflowId + "/back", { method: "POST" }))
-			);
-			$("hotelYesBtn").onclick = () =>
-				runAction(() =>
-					api("/api/travel/" + workflowId + "/hotel/opt-in", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ wantHotel: true }),
-					})
-				);
-			$("hotelNoBtn").onclick = () =>
-				runAction(() =>
-					api("/api/travel/" + workflowId + "/hotel/opt-in", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ wantHotel: false }),
-					})
-				);
-			return;
-		}
-
-		if (pending === "HOTEL_REQUIREMENTS") {
-			sectionTitle.textContent = "Describe your hotel";
-			sectionSub.textContent = "Tell us rating, budget, and style — we'll list matching hotels next.";
+			sectionTitle.textContent = "Hotel in " + dest;
+			sectionSub.textContent =
+				"Describe what you want in natural language, or skip if you only need the flight.";
 			nl?.classList.remove("hidden");
 			const label = $("hitlMessageLabel");
-			if (label) label.classList.add("hidden");
-			actions.innerHTML = backButtonHtml();
+			if (label) label.classList.remove("hidden");
+			if ($("hitlMessage")) {
+				$("hitlMessage").placeholder = "e.g. 4-star hotel under ₹12,000 near city center";
+			}
+			actions.innerHTML =
+				backButtonHtml() +
+				'<button type="button" class="btn btn--secondary" id="hotelSkipBtn">Skip hotel</button>';
 			wireBack(() =>
 				runAction(() => api("/api/travel/" + workflowId + "/back", { method: "POST" }))
 			);
+			$("hotelSkipBtn").onclick = () =>
+				runAction(() => api("/api/travel/" + workflowId + "/hotel/skip", { method: "POST" }));
 			if ($("hitlContinueBtn")) {
 				$("hitlContinueBtn").onclick = () => {
 					const msg = $("hitlMessage")?.value?.trim();
 					if (!msg) {
-						showToast("Describe your hotel first.", true);
+						showToast("Describe your hotel or use Skip hotel.", true);
 						return;
 					}
 					runAction(() =>
@@ -741,7 +719,7 @@
 		const el = $("advisorBlock");
 		if (!el) return;
 		const pending = data.pendingHitl;
-		if (!data.advisorNotes || pending === "FLIGHT" || pending === "HOTEL_OPT_IN") {
+		if (!data.advisorNotes || pending === "FLIGHT" || pending === "HOTEL_REQUIREMENTS") {
 			el.classList.add("hidden");
 			return;
 		}

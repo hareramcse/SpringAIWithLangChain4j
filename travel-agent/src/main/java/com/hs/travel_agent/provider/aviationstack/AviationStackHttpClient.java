@@ -35,16 +35,6 @@ final class AviationStackHttpClient {
 		this.baseUrl = baseUrl != null && !baseUrl.isBlank() ? baseUrl.replaceAll("/$", "") : DEFAULT_BASE;
 	}
 
-	ArrayNode futureDepartures(String depIata, LocalDate date, int sampleSize, String apiKey)
-			throws IOException, InterruptedException {
-		Map<String, String> params = new LinkedHashMap<>();
-		params.put("iataCode", depIata);
-		params.put("type", "departure");
-		params.put("date", date.toString());
-		JsonNode data = get("flightsFuture", params, apiKey).path("data");
-		return mapFutureRows(sample(data, sampleSize));
-	}
-
 	ArrayNode historicalRoute(String depIata, String arrIata, LocalDate date, int sampleSize, String apiKey)
 			throws IOException, InterruptedException {
 		Map<String, String> params = new LinkedHashMap<>();
@@ -111,20 +101,6 @@ final class AviationStackHttpClient {
 			picked.add(copy.remove(idx));
 		}
 		return picked;
-	}
-
-	private ArrayNode mapFutureRows(List<JsonNode> flights) {
-		ArrayNode arr = jsonMapper.createArrayNode();
-		for (JsonNode flight : flights) {
-			var row = jsonMapper.createObjectNode();
-			row.put("airline", text(flight, "airline", "name"));
-			row.put("flight_number", text(flight, "flight", "iataNumber"));
-			row.put("departure_scheduled_time", text(flight, "departure", "scheduledTime"));
-			row.put("arrival_scheduled_time", text(flight, "arrival", "scheduledTime"));
-			row.put("arrival_airport_code", text(flight, "arrival", "iataCode"));
-			arr.add(row);
-		}
-		return arr;
 	}
 
 	private ArrayNode mapHistoricalRows(List<JsonNode> flights) {

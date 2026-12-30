@@ -13,14 +13,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.hs.travel_agent.api.dto.FlightApprovalRequest;
 import com.hs.travel_agent.api.dto.HotelApprovalRequest;
-import com.hs.travel_agent.api.dto.HotelOptInRequest;
 import com.hs.travel_agent.api.dto.HotelRequirementsRequest;
-import com.hs.travel_agent.api.dto.ParseTripRequest;
 import com.hs.travel_agent.api.dto.RejectRequest;
 import com.hs.travel_agent.api.dto.StartTripRequest;
 import com.hs.travel_agent.api.dto.TravelWorkflowResponse;
 import com.hs.travel_agent.api.dto.WorkflowListItem;
-import com.hs.travel_agent.llm.TripParseResult;
 import com.hs.travel_agent.workflow.TravelWorkflowService;
 
 @RestController
@@ -36,17 +33,6 @@ public class TravelWorkflowController {
 	@GetMapping("/recent")
 	public List<WorkflowListItem> recent() {
 		return workflowService.listRecent(15);
-	}
-
-	/** Optional: inspect parse result without starting a workflow. */
-	@PostMapping("/parse-trip")
-	public TripParseResult parseTrip(@RequestBody ParseTripRequest request) {
-		String message = request != null ? request.message() : null;
-		TripParseResult parsed = workflowService.parseTripDescription(message);
-		if (parsed == null) {
-			throw new IllegalArgumentException("Message is required");
-		}
-		return parsed;
 	}
 
 	@PostMapping("/start")
@@ -76,11 +62,9 @@ public class TravelWorkflowController {
 		return workflowService.approveFlight(workflowId, request.flightId());
 	}
 
-	@PostMapping("/{workflowId}/hotel/opt-in")
-	public TravelWorkflowResponse hotelOptIn(
-			@PathVariable String workflowId,
-			@RequestBody HotelOptInRequest request) {
-		return workflowService.respondHotelOptIn(workflowId, request);
+	@PostMapping("/{workflowId}/hotel/skip")
+	public TravelWorkflowResponse skipHotel(@PathVariable String workflowId) {
+		return workflowService.skipHotel(workflowId);
 	}
 
 	@PostMapping("/{workflowId}/hotel/requirements")

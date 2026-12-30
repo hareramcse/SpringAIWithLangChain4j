@@ -20,20 +20,19 @@ spring:
 
 app:
   integrations:
-    flights: aviationstack
-    hotels: tavily
-    weather: weatherapi
+    flights: mock
+    hotels: mock
+    weather: mock
     flights-mcp:
       api-key: ${AVIATIONSTACK_API_KEY:}
       url: https://api.aviationstack.com/v1
     hotels-mcp:
-      transport: http
       url: https://mcp.tavily.com/mcp/?tavilyApiKey=${TAVILY_API_KEY:}
     weather-api:
       api-key: ${WEATHER_API_KEY:}
       base-url: https://api.weatherapi.com/v1
   llm:
-    enabled: ${LLM_ENABLED:true}
+    enabled: ${LLM_ENABLED:false}
 
 langchain4j:
   open-ai:
@@ -45,13 +44,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,metrics
-  tracing:
-    sampling:
-      probability: 1.0
-  otlp:
-    tracing:
-      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+        include: health
 
 logging:
   pattern:

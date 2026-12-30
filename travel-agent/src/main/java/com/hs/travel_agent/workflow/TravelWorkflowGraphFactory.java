@@ -27,7 +27,7 @@ import com.hs.travel_agent.service.TravelAgents;
  * Builds the LangGraph4j workflow once and reuses the compiled graph.
  * <p>
  * Happy path: collect requirements → parallel flight+weather search → flight HITL →
- * hotel opt-in → (optional) hotel NL + search + HITL → invoice quote → final HITL →
+ * hotel NL (or skip) → search + HITL → invoice quote → final HITL →
  * mock booking + invoice PDF metadata → completed.
  * <p>
  * Nodes named {@code *Approval}, {@code hotelOptIn}, and {@code hotelRequirements} are
@@ -39,7 +39,6 @@ public class TravelWorkflowGraphFactory {
 	public static final String NODE_COLLECT = "collectTravelRequirements";
 	public static final String NODE_PARALLEL_SEARCH = "parallelFlightWeather";
 	public static final String NODE_FLIGHT_APPROVAL = "flightApproval";
-	public static final String NODE_HOTEL_OPT_IN = "hotelOptIn";
 	public static final String NODE_HOTEL_REQUIREMENTS = "hotelRequirements";
 	public static final String NODE_HOTEL_AGENT = "hotelAgent";
 	public static final String NODE_HOTEL_APPROVAL = "hotelApproval";
@@ -75,7 +74,6 @@ public class TravelWorkflowGraphFactory {
 							.releaseThread(false)
 							.interruptBefore(
 									NODE_FLIGHT_APPROVAL,
-									NODE_HOTEL_OPT_IN,
 									NODE_HOTEL_REQUIREMENTS,
 									NODE_HOTEL_APPROVAL,
 									NODE_FINAL_APPROVAL)
@@ -92,7 +90,6 @@ public class TravelWorkflowGraphFactory {
 				.addNode(NODE_COLLECT, node_async(this::collectTravelRequirements))
 				.addNode(NODE_PARALLEL_SEARCH, node_async(this::parallelFlightWeather))
 				.addNode(NODE_FLIGHT_APPROVAL, node_async(this::flightApproval))
-				.addNode(NODE_HOTEL_OPT_IN, node_async(this::hotelOptIn))
 				.addNode(NODE_HOTEL_REQUIREMENTS, node_async(this::hotelRequirements))
 				.addNode(NODE_HOTEL_AGENT, node_async(this::hotelAgent))
 				.addNode(NODE_HOTEL_APPROVAL, node_async(this::hotelApproval))
@@ -105,20 +102,16 @@ public class TravelWorkflowGraphFactory {
 				.addEdge(NODE_COLLECT, NODE_PARALLEL_SEARCH)
 				.addEdge(NODE_PARALLEL_SEARCH, NODE_FLIGHT_APPROVAL)
 				.addConditionalEdges(NODE_FLIGHT_APPROVAL, edge_async(s -> routeHitl(
-						s.flightApproval(), s.stage(), "hotel_opt_in", "rescan")),
+						s.flightApproval(), s.stage(), "hotel_nl", "rescan")),
 						Map.of(
-								"hotel_opt_in", NODE_HOTEL_OPT_IN,
+								"hotel_nl", NODE_HOTEL_REQUIREMENTS,
 								"rescan", NODE_PARALLEL_SEARCH,
 								"failed", NODE_COMPLETED,
 								"cancelled", NODE_COMPLETED))
-				.addConditionalEdges(NODE_HOTEL_OPT_IN, edge_async(this::routeAfterHotelOptIn),
-						Map.of(
-								"skip_hotel", NODE_INVOICE_AGENT,
-								"collect_requirements", NODE_HOTEL_REQUIREMENTS,
-								"failed", NODE_COMPLETED))
 				.addConditionalEdges(NODE_HOTEL_REQUIREMENTS, edge_async(this::routeAfterHotelRequirements),
 						Map.of(
 								"search_hotels", NODE_HOTEL_AGENT,
+								"skip_hotel", NODE_INVOICE_AGENT,
 								"failed", NODE_COMPLETED))
 				.addEdge(NODE_HOTEL_AGENT, NODE_HOTEL_APPROVAL)
 				.addConditionalEdges(NODE_HOTEL_APPROVAL, edge_async(s -> routeHitl(
@@ -184,26 +177,12 @@ public class TravelWorkflowGraphFactory {
 
 	private static Map<String, Object> afterFlightApproved() {
 		var m = patch();
-		m.put(TravelWorkflowState.STAGE, WorkflowStage.AWAITING_HOTEL_OPT_IN);
-		m.put(TravelWorkflowState.PENDING_HITL, HitlStage.HOTEL_OPT_IN);
-		m.put(TravelWorkflowState.HOTEL_OPT_IN_APPROVAL, HitlDecision.PENDING);
+		m.put(TravelWorkflowState.STAGE, WorkflowStage.AWAITING_HOTEL_REQUIREMENTS);
+		m.put(TravelWorkflowState.PENDING_HITL, HitlStage.HOTEL_REQUIREMENTS);
+		m.put(TravelWorkflowState.HOTEL_REQUIREMENTS_APPROVAL, HitlDecision.PENDING);
 		m.put(TravelWorkflowState.STEP_SUMMARY, null);
 		m.put(TravelWorkflowState.FLIGHT_INDICATIVE_NOTE, null);
 		return m;
-	}
-
-	private Map<String, Object> hotelOptIn(TravelWorkflowState state) {
-		return switch (state.hotelOptInApproval()) {
-			case PENDING -> awaitingHitl(
-					WorkflowStage.AWAITING_HOTEL_OPT_IN, HitlStage.HOTEL_OPT_IN, null);
-			case APPROVED -> Boolean.FALSE.equals(state.hotelWanted())
-					? skipHotelToInvoice()
-					: awaitingHitl(
-							WorkflowStage.AWAITING_HOTEL_REQUIREMENTS,
-							HitlStage.HOTEL_REQUIREMENTS,
-							HitlDecision.PENDING);
-			case REJECTED -> failed("Hotel step cancelled");
-		};
 	}
 
 	private static Map<String, Object> skipHotelToInvoice() {
@@ -216,34 +195,32 @@ public class TravelWorkflowGraphFactory {
 		return m;
 	}
 
-	private String routeAfterHotelOptIn(TravelWorkflowState state) {
-		if (state.stage() == WorkflowStage.FAILED) {
-			return "failed";
-		}
-		if (state.hotelOptInApproval() == HitlDecision.APPROVED) {
-			return Boolean.FALSE.equals(state.hotelWanted()) ? "skip_hotel" : "collect_requirements";
-		}
-		return "failed";
-	}
-
 	private Map<String, Object> hotelRequirements(TravelWorkflowState state) {
 		return switch (state.hotelRequirementsApproval()) {
 			case PENDING -> awaitingHitl(
 					WorkflowStage.AWAITING_HOTEL_REQUIREMENTS, HitlStage.HOTEL_REQUIREMENTS, null);
-			case APPROVED -> {
-				var m = patch();
-				m.put(TravelWorkflowState.HOTEL_WANTED, true);
-				m.put(TravelWorkflowState.PENDING_HITL, null);
-				m.put(TravelWorkflowState.STAGE, WorkflowStage.HOTEL_SEARCH);
-				yield m;
-			}
-			case REJECTED -> failed("Hotel requirements step cancelled");
+			case APPROVED -> Boolean.FALSE.equals(state.hotelWanted())
+					? skipHotelToInvoice()
+					: proceedToHotelSearch();
+			case REJECTED -> failed("Hotel step cancelled");
 		};
+	}
+
+	private static Map<String, Object> proceedToHotelSearch() {
+		var m = patch();
+		m.put(TravelWorkflowState.HOTEL_WANTED, true);
+		m.put(TravelWorkflowState.PENDING_HITL, null);
+		m.put(TravelWorkflowState.STAGE, WorkflowStage.HOTEL_SEARCH);
+		return m;
 	}
 
 	private String routeAfterHotelRequirements(TravelWorkflowState state) {
 		if (state.stage() == WorkflowStage.FAILED) {
 			return "failed";
+		}
+		if (state.hotelRequirementsApproval() == HitlDecision.APPROVED
+				&& Boolean.FALSE.equals(state.hotelWanted())) {
+			return "skip_hotel";
 		}
 		return state.hotelRequirementsApproval() == HitlDecision.APPROVED ? "search_hotels" : "failed";
 	}

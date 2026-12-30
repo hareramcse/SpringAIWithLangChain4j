@@ -23,9 +23,9 @@ public class TravelIntegrationsProperties {
 		weatherapi
 	}
 
-	private Backend flights = Backend.aviationstack;
-	private Backend hotels = Backend.tavily;
-	private Backend weather = Backend.weatherapi;
+	private Backend flights = Backend.mock;
+	private Backend hotels = Backend.mock;
+	private Backend weather = Backend.mock;
 
 	private Mcp flightsMcp = new Mcp();
 	private Mcp hotelsMcp = new Mcp();

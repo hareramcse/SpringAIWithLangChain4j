@@ -88,86 +88,25 @@ public class AviationStackFlightSearchProvider implements FlightSearchProvider {
 		return options;
 	}
 
+	/** Free-tier friendly: try route on the requested date, then live flights for the corridor. */
 	private static JsonNode fetchSchedules(
 			AviationStackHttpClient api,
 			String depIata,
 			String arrIata,
 			LocalDate depart,
 			String apiKey) throws Exception {
-		LocalDate today = LocalDate.now();
-		Exception lastFailure = null;
-
-		if (!depart.isBefore(today)) {
-			try {
-				JsonNode rows = api.futureDepartures(depIata, depart, 30, apiKey);
-				if (hasRows(rows)) {
-					return rows;
-				}
-			} catch (Exception ex) {
-				lastFailure = ex;
-				if (!isRecoverablePlanError(ex)) {
-					throw ex;
-				}
-			}
-		}
-
 		try {
 			JsonNode rows = api.historicalRoute(depIata, arrIata, depart, 30, apiKey);
 			if (hasRows(rows)) {
 				return rows;
 			}
 		} catch (Exception ex) {
-			lastFailure = ex;
-			if (!depart.isAfter(today) && !isRecoverablePlanError(ex)) {
-				throw ex;
-			}
-		}
-
-		if (depart.isAfter(today)) {
-			LocalDate reference = referenceScheduleDate(depart, today);
-			try {
-				JsonNode rows = api.historicalRoute(depIata, arrIata, reference, 30, apiKey);
-				if (hasRows(rows)) {
-					return rows;
-				}
-			} catch (Exception ex) {
-				lastFailure = ex;
-				if (!isRecoverablePlanError(ex)) {
-					throw ex;
-				}
-			}
-		}
-
-		try {
-			JsonNode rows = api.liveRoute(depIata, arrIata, 30, apiKey);
-			if (hasRows(rows)) {
-				return rows;
-			}
-		} catch (Exception ex) {
-			lastFailure = ex;
 			if (!isRecoverablePlanError(ex)) {
 				throw ex;
 			}
 		}
-
-		if (lastFailure != null && !isRecoverablePlanError(lastFailure)) {
-			throw lastFailure;
-		}
-		return JsonNodeFactory.instance.arrayNode();
-	}
-
-	static LocalDate referenceScheduleDate(LocalDate requested, LocalDate today) {
-		if (!requested.isAfter(today)) {
-			return requested;
-		}
-		LocalDate candidate = requested;
-		while (candidate.isAfter(today)) {
-			candidate = candidate.minusYears(1);
-		}
-		if (candidate.isBefore(today.minusYears(5))) {
-			return today.minusDays(14);
-		}
-		return candidate;
+		JsonNode rows = api.liveRoute(depIata, arrIata, 30, apiKey);
+		return hasRows(rows) ? rows : JsonNodeFactory.instance.arrayNode();
 	}
 
 	private static boolean hasRows(JsonNode rows) {

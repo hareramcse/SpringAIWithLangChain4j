@@ -68,9 +68,11 @@
 		<p class="hitl-interpretation hidden" id="hitlInterpretation"></p>
 
 		<div class="hitl-nl hidden" id="hitlNlBlock">
-			<label for="hitlMessage" id="hitlMessageLabel">Hotel preferences</label>
+			<label for="hitlMessage" id="hitlMessageLabel">Hotel preferences (natural language)</label>
 			<textarea id="hitlMessage" rows="3" placeholder="e.g. 4-star hotel under ₹12,000 for 5 nights"></textarea>
-			<button type="button" class="btn btn--primary" id="hitlContinueBtn">Search hotels</button>
+			<div class="form-actions">
+				<button type="button" class="btn btn--primary" id="hitlContinueBtn">Search hotels</button>
+			</div>
 		</div>
 
 		<div id="choiceBlock" class="hidden"></div>
@@ -81,6 +83,6 @@
 	</section>
 </main>
 
-<script th:src="@{/js/travel.js(v=20251230e)}" src="/js/travel.js?v=20251230e"></script>
+<script th:src="@{/js/travel.js(v=20251230f)}" src="/js/travel.js?v=20251230f"></script>
 </body>
 </html>

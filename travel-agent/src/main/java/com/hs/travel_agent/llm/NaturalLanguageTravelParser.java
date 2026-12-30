@@ -18,6 +18,10 @@ import dev.langchain4j.model.chat.ChatModel;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * Trip/hotel text → structured fields. Always uses {@link TripTextRules}; optional {@link ChatModel} when
+ * {@code app.llm.enabled=true}.
+ */
 @Service
 public class NaturalLanguageTravelParser {
 

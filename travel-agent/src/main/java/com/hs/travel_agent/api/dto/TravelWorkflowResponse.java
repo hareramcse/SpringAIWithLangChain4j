@@ -69,8 +69,8 @@ public record TravelWorkflowResponse(
 		}
 		return switch (stage) {
 			case FLIGHT -> "Select a flight from the results, then confirm booking.";
-			case HOTEL_OPT_IN -> "Choose whether to add a hotel at your destination.";
-			case HOTEL_REQUIREMENTS -> "Describe hotel preferences in natural language, then search.";
+			case HOTEL_OPT_IN, HOTEL_REQUIREMENTS ->
+					"Describe hotel preferences in natural language, or skip if you do not need a hotel.";
 			case HOTEL -> "Select a hotel from the results, then confirm booking.";
 			case FINAL_BOOKING -> "Review the invoice, then confirm payment or cancel.";
 		};

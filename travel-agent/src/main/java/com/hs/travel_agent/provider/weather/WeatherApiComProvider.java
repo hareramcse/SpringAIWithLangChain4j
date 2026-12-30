@@ -30,7 +30,8 @@ import com.hs.travel_agent.provider.WeatherProvider;
 public class WeatherApiComProvider implements WeatherProvider {
 
 	private static final Logger log = LoggerFactory.getLogger(WeatherApiComProvider.class);
-	private static final int FORECAST_DAYS = 3;
+	private static final int MIN_FORECAST_DAYS = 1;
+	private static final int MAX_FORECAST_DAYS = 14;
 	private static final DateTimeFormatter DATE_LABEL =
 			DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
@@ -58,7 +59,8 @@ public class WeatherApiComProvider implements WeatherProvider {
 		LocalDate end = requirements.returnDate() != null ? requirements.returnDate() : depart;
 
 		try {
-			JsonNode data = fetchForecastJson(city, apiKey);
+			int requestDays = forecastDaysToRequest(depart, end);
+			JsonNode data = fetchForecastJson(city, apiKey, requestDays);
 			if (data.has("error")) {
 				String msg = data.path("error").path("message").asText("WeatherAPI error");
 				throw new IOException(msg);
@@ -72,7 +74,7 @@ public class WeatherApiComProvider implements WeatherProvider {
 			LocalDate firstDay = LocalDate.parse(days.get(0).path("date").asText());
 			LocalDate lastDay = LocalDate.parse(days.get(days.size() - 1).path("date").asText());
 			if (depart.isAfter(lastDay)) {
-				return beyondHorizon(resolvedCity, depart, end, lastDay);
+				return beyondHorizon(resolvedCity, depart, end, lastDay, requestDays);
 			}
 
 			LocalDate pick = depart.isBefore(firstDay) ? firstDay : depart;
@@ -86,12 +88,25 @@ public class WeatherApiComProvider implements WeatherProvider {
 		}
 	}
 
-	private JsonNode fetchForecastJson(String city, String apiKey) throws IOException, InterruptedException {
+	private JsonNode fetchForecastJson(String city, String apiKey, int days)
+			throws IOException, InterruptedException {
 		String url = apiBase() + "/forecast.json?q="
 				+ URLEncoder.encode(city, StandardCharsets.UTF_8)
-				+ "&days=" + FORECAST_DAYS
+				+ "&days=" + days
 				+ "&key=" + URLEncoder.encode(apiKey, StandardCharsets.UTF_8);
 		return getJson(url, apiKey);
+	}
+
+	/** WeatherAPI returns today plus (days − 1) future dates; paid plans allow up to 14 days. */
+	private static int forecastDaysToRequest(LocalDate depart, LocalDate end) {
+		LocalDate today = LocalDate.now();
+		long throughTrip = java.time.temporal.ChronoUnit.DAYS.between(today, end) + 1;
+		long throughDepart = java.time.temporal.ChronoUnit.DAYS.between(today, depart) + 1;
+		long needed = Math.max(throughDepart, throughTrip);
+		if (needed < MIN_FORECAST_DAYS) {
+			return MIN_FORECAST_DAYS;
+		}
+		return (int) Math.min(MAX_FORECAST_DAYS, needed);
 	}
 
 	private WeatherForecast currentFallback(String city, LocalDate depart, LocalDate end, String apiKey)
@@ -144,18 +159,37 @@ public class WeatherApiComProvider implements WeatherProvider {
 		return jsonMapper.readTree(response.body());
 	}
 
-	private static WeatherForecast beyondHorizon(String city, LocalDate depart, LocalDate end, LocalDate lastDay) {
+	private static WeatherForecast beyondHorizon(
+			String city, LocalDate depart, LocalDate end, LocalDate lastDay, int daysRequested) {
 		String range = depart.equals(end)
 				? DATE_LABEL.format(depart)
 				: DATE_LABEL.format(depart) + " – " + DATE_LABEL.format(end);
+		long daysUntilDepart = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), depart);
+		String advisory;
+		if (daysUntilDepart > MAX_FORECAST_DAYS) {
+			advisory = String.format(
+					Locale.ROOT,
+					"Departure is %d days away — WeatherAPI.com only forecasts up to %d days ahead. "
+							+ "Check again within two weeks of travel.",
+					daysUntilDepart,
+					MAX_FORECAST_DAYS);
+		} else {
+			advisory = String.format(
+					Locale.ROOT,
+					"Forecast from WeatherAPI runs through %s (requested %d days). "
+							+ "Your departure on %s is still outside that window on your API plan — try again closer to the date.",
+					DATE_LABEL.format(lastDay),
+					daysRequested,
+					DATE_LABEL.format(depart));
+		}
 		return new WeatherForecast(
 				city,
 				depart,
 				end,
 				"Forecast not available for " + range,
-				"WeatherAPI.com provides up to " + FORECAST_DAYS + " days ahead",
+				"WeatherAPI.com limit for your trip dates",
 				null,
-				"Your trip is after " + DATE_LABEL.format(lastDay) + " — check again closer to departure.");
+				advisory);
 	}
 
 	private static WeatherForecast toForecast(String city, LocalDate depart, LocalDate end, JsonNode dayNode) {

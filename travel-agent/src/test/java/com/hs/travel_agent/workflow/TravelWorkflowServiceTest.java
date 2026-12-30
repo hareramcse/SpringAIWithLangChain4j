@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
-import com.hs.travel_agent.api.dto.HotelOptInRequest;
 import com.hs.travel_agent.api.dto.HotelRequirementsRequest;
 import com.hs.travel_agent.api.dto.TravelStartRequest;
 import com.hs.travel_agent.api.dto.TravelWorkflowResponse;
@@ -41,10 +40,7 @@ class TravelWorkflowServiceTest {
 
 		String workflowId = started.workflowId();
 		String flightId = started.flightOptions().getFirst().flightId();
-		assertThat(workflowService.approveFlight(workflowId, flightId).pendingHitl()).isEqualTo(HitlStage.HOTEL_OPT_IN);
-		assertThat(workflowService.respondHotelOptIn(workflowId, new HotelOptInRequest(true)).pendingHitl())
-				.isEqualTo(HitlStage.HOTEL_REQUIREMENTS);
-
+		assertThat(workflowService.approveFlight(workflowId, flightId).pendingHitl()).isEqualTo(HitlStage.HOTEL_REQUIREMENTS);
 		TravelWorkflowResponse afterHotelNl = workflowService.submitHotelRequirements(
 				workflowId, new HotelRequirementsRequest("4 star hotel under 20000"));
 		assertThat(afterHotelNl.pendingHitl()).isEqualTo(HitlStage.HOTEL);

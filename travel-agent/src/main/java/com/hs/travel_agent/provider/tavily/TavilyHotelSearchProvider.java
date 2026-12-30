@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
 import com.hs.travel_agent.config.TravelIntegrationsProperties;
 import com.hs.travel_agent.domain.HotelOption;
 import com.hs.travel_agent.domain.TravelRequirements;
-import com.hs.travel_agent.mcp.McpToolClient;
+import com.hs.travel_agent.mcp.McpHttpClient;
 import com.hs.travel_agent.provider.HotelSearchProvider;
 
 /**
@@ -29,12 +29,12 @@ public class TavilyHotelSearchProvider implements HotelSearchProvider {
 
 	private static final String TOOL_SEARCH = "tavily_search";
 
-	private final McpToolClient mcp;
-	private final TravelIntegrationsProperties.Mcp config;
+	private final McpHttpClient mcp;
+	private final String endpointUrl;
 
-	public TavilyHotelSearchProvider(McpToolClient mcp, TravelIntegrationsProperties properties) {
+	public TavilyHotelSearchProvider(McpHttpClient mcp, TravelIntegrationsProperties properties) {
 		this.mcp = mcp;
-		this.config = properties.hotelsMcp();
+		this.endpointUrl = properties.hotelsMcp().url();
 	}
 
 	@Override
@@ -53,7 +53,10 @@ public class TavilyHotelSearchProvider implements HotelSearchProvider {
 		args.put("max_results", 10);
 		args.put("search_depth", "basic");
 
-		JsonNode payload = mcp.callTool(config, TOOL_SEARCH, args);
+		if (endpointUrl == null || endpointUrl.isBlank()) {
+			throw new IllegalStateException("Set app.integrations.hotels-mcp.url (Tavily MCP URL with API key)");
+		}
+		JsonNode payload = mcp.callTool(endpointUrl, TOOL_SEARCH, args);
 		JsonNode results = payload.path("results");
 		if (!results.isArray() || results.isEmpty()) {
 			results = payload.isArray() ? payload : payload.path("data");

@@ -16,7 +16,6 @@ import org.bsc.langgraph4j.state.StateSnapshot;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-import com.hs.travel_agent.api.dto.HotelOptInRequest;
 import com.hs.travel_agent.api.dto.HotelRequirementsRequest;
 import com.hs.travel_agent.api.dto.TravelStartRequest;
 import com.hs.travel_agent.api.dto.TravelWorkflowResponse;
@@ -31,6 +30,10 @@ import com.hs.travel_agent.llm.HotelParseResult;
 import com.hs.travel_agent.llm.NaturalLanguageTravelParser;
 import com.hs.travel_agent.llm.TripParseResult;
 
+/**
+ * REST-facing API over the compiled LangGraph: start, resume after HITL, step back.
+ * Graph structure lives in {@link TravelWorkflowGraphFactory}; read LEARNING.md first.
+ */
 @Service
 public class TravelWorkflowService {
 
@@ -45,10 +48,6 @@ public class TravelWorkflowService {
 		this.graphFactory = graphFactory;
 		this.hitlStore = hitlStore;
 		this.nlParser = nlParser;
-	}
-
-	public TripParseResult parseTripDescription(String naturalLanguage) {
-		return nlParser.parseTrip(naturalLanguage, LocalDate.now());
 	}
 
 	public TravelWorkflowResponse startFromNotes(String tripNotes) {
@@ -115,29 +114,13 @@ public class TravelWorkflowService {
 				TravelWorkflowState.FLIGHT_APPROVAL, HitlDecision.APPROVED));
 	}
 
-	public TravelWorkflowResponse respondHotelOptIn(String workflowId, HotelOptInRequest request) {
-		requirePending(workflowId, HitlStage.HOTEL_OPT_IN);
-		boolean want = request != null && request.wantHotel();
-		var state = requireState(workflowId);
-		if (!want) {
-			hitlStore.markDecided(workflowId, true);
-			return resume(workflowId, Map.of(
-					TravelWorkflowState.HOTEL_WANTED, false,
-					TravelWorkflowState.HOTEL_OPT_IN_APPROVAL, HitlDecision.APPROVED));
-		}
-		if (state.hotelOptInApproval() == HitlDecision.APPROVED) {
-			var updates = new HashMap<String, Object>();
-			updates.put(TravelWorkflowState.HOTEL_WANTED, true);
-			updates.put(TravelWorkflowState.PENDING_HITL, HitlStage.HOTEL_REQUIREMENTS);
-			updates.put(TravelWorkflowState.STAGE, com.hs.travel_agent.domain.WorkflowStage.AWAITING_HOTEL_REQUIREMENTS);
-			updates.put(TravelWorkflowState.HOTEL_REQUIREMENTS_APPROVAL, HitlDecision.PENDING);
-			updates.put(TravelWorkflowState.STEP_SUMMARY, null);
-			return patchCheckpointAndReturn(workflowId, updates, TravelWorkflowGraphFactory.NODE_HOTEL_REQUIREMENTS);
-		}
+	public TravelWorkflowResponse skipHotel(String workflowId) {
+		requirePending(workflowId, HitlStage.HOTEL_REQUIREMENTS);
 		hitlStore.markDecided(workflowId, true);
 		return resume(workflowId, Map.of(
-				TravelWorkflowState.HOTEL_WANTED, true,
-				TravelWorkflowState.HOTEL_OPT_IN_APPROVAL, HitlDecision.APPROVED));
+				TravelWorkflowState.HOTEL_WANTED, false,
+				TravelWorkflowState.HOTEL_OPT_IN_APPROVAL, HitlDecision.APPROVED,
+				TravelWorkflowState.HOTEL_REQUIREMENTS_APPROVAL, HitlDecision.APPROVED));
 	}
 
 	public TravelWorkflowResponse submitHotelRequirements(String workflowId, HotelRequirementsRequest request) {
@@ -207,14 +190,7 @@ public class TravelWorkflowService {
 				updates.put(TravelWorkflowState.STEP_SUMMARY, null);
 				checkpointNode = TravelWorkflowGraphFactory.NODE_HOTEL_REQUIREMENTS;
 			}
-			case AWAITING_HOTEL_REQUIREMENTS -> {
-				updates.put(TravelWorkflowState.PENDING_HITL, HitlStage.HOTEL_OPT_IN);
-				updates.put(TravelWorkflowState.STAGE, com.hs.travel_agent.domain.WorkflowStage.AWAITING_HOTEL_OPT_IN);
-				updates.put(TravelWorkflowState.HOTEL_REQUIREMENTS_APPROVAL, HitlDecision.PENDING);
-				updates.put(TravelWorkflowState.STEP_SUMMARY, null);
-				checkpointNode = TravelWorkflowGraphFactory.NODE_HOTEL_OPT_IN;
-			}
-			case AWAITING_HOTEL_OPT_IN -> {
+			case AWAITING_HOTEL_REQUIREMENTS, AWAITING_HOTEL_OPT_IN -> {
 				updates.put(TravelWorkflowState.PENDING_HITL, HitlStage.FLIGHT);
 				updates.put(TravelWorkflowState.STAGE, com.hs.travel_agent.domain.WorkflowStage.AWAITING_FLIGHT_APPROVAL);
 				updates.put(TravelWorkflowState.HOTEL_OPT_IN_APPROVAL, HitlDecision.PENDING);
@@ -224,6 +200,7 @@ public class TravelWorkflowService {
 				updates.put(TravelWorkflowState.HOTEL_OPTIONS, null);
 				updates.put(TravelWorkflowState.SELECTED_HOTEL, null);
 				updates.put(TravelWorkflowState.INVOICE, null);
+				updates.put(TravelWorkflowState.STEP_SUMMARY, null);
 				checkpointNode = TravelWorkflowGraphFactory.NODE_FLIGHT_APPROVAL;
 			}
 			case AWAITING_FLIGHT_APPROVAL -> throw new IllegalStateException("Use the UI to edit your trip request");
