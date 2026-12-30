@@ -16,6 +16,11 @@ label {
 	margin-top: 0.75rem;
 	font-size: 0.9rem;
 }
+.hint {
+	font-size: 0.85rem;
+	color: #555;
+	margin: 0.35rem 0 0;
+}
 input {
 	width: 100%;
 	padding: 0.5rem;

@@ -15,8 +15,9 @@
 	<section class="panel">
 		<label for="topic">Topic</label>
 		<input id="topic" type="text" value="agentic AI" maxlength="200"/>
-		<label for="maxIteration">Max iterations</label>
-		<input id="maxIteration" type="number" min="1" max="10" value="5"/>
+		<label for="maxIteration">Max iterations (evaluate + optimize loops)</label>
+		<input id="maxIteration" type="number" min="2" max="10" value="5"/>
+		<p class="hint">If &gt; 1, the graph always runs at least one optimize step using critic feedback before it can finish.</p>
 		<button type="button" id="runBtn">Run workflow</button>
 	</section>
 	<section class="panel hidden" id="resultPanel">

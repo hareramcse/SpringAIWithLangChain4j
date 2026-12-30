@@ -75,7 +75,6 @@ public class PostWorkflowState extends AgentState {
 		return value(FEEDBACK_HISTORY).map(v -> (List<String>) v).orElse(List.of());
 	}
 
-	@SuppressWarnings("unchecked")
 	public List<EvaluationOutcome> evaluationHistory() {
 		return value(EVALUATION_HISTORY)
 				.map(v -> ((List<?>) v).stream()

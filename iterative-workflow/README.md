@@ -26,6 +26,8 @@ That pattern is useful whenever quality matters more than speed: copy, summaries
 
 If the critic never approves, the loop stops when **iteration ≥ maxIteration**; the API still returns the last draft and full histories.
 
+When **max iterations &gt; 1**, the graph **must run at least one optimize step** (draft v1 → feedback → draft v2) before it can end on `APPROVED`, so you always see critic feedback acted on—not an instant pass on the first draft.
+
 The response includes **`postHistory`**, **`feedbackHistory`**, and **`evaluationHistory`** so you can see every draft and every critic verdict (the UI shows them in a round-by-round table).
 
 ## Run

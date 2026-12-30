@@ -92,11 +92,24 @@ public class PostWorkflowGraphFactory {
 		return m;
 	}
 
+	/**
+	 * Stop at END when iteration cap is hit, or when the critic approves after at least one
+	 * revision (when {@code maxIteration > 1}). Otherwise loop through optimize → evaluate.
+	 */
 	private String routeEvaluation(PostWorkflowState state) {
-		if (state.evaluation() == EvaluationOutcome.APPROVED
-				|| state.iteration() >= state.maxIteration()) {
+		if (state.iteration() >= state.maxIteration()) {
+			return "approved";
+		}
+		if (state.evaluation() == EvaluationOutcome.APPROVED && minRevisionsSatisfied(state)) {
 			return "approved";
 		}
 		return "needs_improvement";
+	}
+
+	private static boolean minRevisionsSatisfied(PostWorkflowState state) {
+		if (state.maxIteration() <= 1) {
+			return true;
+		}
+		return state.postHistory().size() >= 2;
 	}
 }

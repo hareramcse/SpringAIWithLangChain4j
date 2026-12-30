@@ -47,8 +47,11 @@ public class OpenAiPostLlmClient implements PostLlmClient {
 
 				Post: "%s"
 
-				Respond with JSON only:
-				{"evaluation":"APPROVED" or "NEEDS_IMPROVEMENT","feedback":"one paragraph"}
+				Be strict: default to NEEDS_IMPROVEMENT unless the post clearly meets every criterion.
+				Do not approve a first draft unless it is exceptional.
+
+				Respond with JSON only (evaluation must be exactly APPROVED or NEEDS_IMPROVEMENT):
+				{"evaluation":"NEEDS_IMPROVEMENT","feedback":"one paragraph"}
 				""".formatted(post.replace("\"", "'")));
 		return parseEvaluation(raw);
 	}
@@ -78,15 +81,23 @@ public class OpenAiPostLlmClient implements PostLlmClient {
 		try {
 			String json = extractJsonObject(raw);
 			JsonNode node = jsonMapper.readTree(json);
-			String eval = node.path("evaluation").asString("NEEDS_IMPROVEMENT");
-			EvaluationOutcome outcome = eval.toUpperCase().contains("APPROVED")
-					? EvaluationOutcome.APPROVED
-					: EvaluationOutcome.NEEDS_IMPROVEMENT;
+			EvaluationOutcome outcome = parseOutcome(node.path("evaluation").asString("NEEDS_IMPROVEMENT"));
 			String feedback = node.path("feedback").asString("");
 			return new PostEvaluation(outcome, feedback);
 		} catch (Exception ex) {
 			return new PostEvaluation(EvaluationOutcome.NEEDS_IMPROVEMENT, raw);
 		}
+	}
+
+	private static EvaluationOutcome parseOutcome(String eval) {
+		if (eval == null || eval.isBlank()) {
+			return EvaluationOutcome.NEEDS_IMPROVEMENT;
+		}
+		String normalized = eval.trim().toUpperCase().replace('-', '_').replace(' ', '_');
+		if ("APPROVED".equals(normalized) || "ACCEPT".equals(normalized) || "PASS".equals(normalized)) {
+			return EvaluationOutcome.APPROVED;
+		}
+		return EvaluationOutcome.NEEDS_IMPROVEMENT;
 	}
 
 	private static String extractJsonObject(String text) {
