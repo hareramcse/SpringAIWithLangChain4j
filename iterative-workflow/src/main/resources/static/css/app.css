@@ -1,0 +1,68 @@
+body {
+	font-family: system-ui, sans-serif;
+	max-width: 42rem;
+	margin: 2rem auto;
+	padding: 0 1rem;
+	line-height: 1.5;
+}
+header h1 {
+	margin-bottom: 0.25rem;
+}
+.panel {
+	margin-top: 1.5rem;
+}
+label {
+	display: block;
+	margin-top: 0.75rem;
+	font-size: 0.9rem;
+}
+input {
+	width: 100%;
+	padding: 0.5rem;
+	margin-top: 0.25rem;
+	box-sizing: border-box;
+}
+button {
+	margin-top: 1rem;
+	padding: 0.5rem 1.25rem;
+	cursor: pointer;
+}
+pre {
+	white-space: pre-wrap;
+	background: #f4f4f5;
+	padding: 1rem;
+	border-radius: 6px;
+}
+.meta {
+	color: #555;
+	font-size: 0.9rem;
+}
+.hidden {
+	display: none;
+}
+.error {
+	color: #b00020;
+}
+.rounds {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+}
+.rounds th,
+.rounds td {
+	border: 1px solid #ddd;
+	padding: 0.5rem;
+	vertical-align: top;
+	text-align: left;
+}
+.rounds th {
+	background: #f4f4f5;
+}
+.verdict--ok {
+	color: #0d6b0d;
+	font-weight: 600;
+}
+.verdict--warn {
+	color: #9a6700;
+	font-weight: 600;
+}

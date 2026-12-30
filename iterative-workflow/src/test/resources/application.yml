@@ -1,0 +1,8 @@
+app:
+  llm:
+    mock: true
+
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: test-disabled
