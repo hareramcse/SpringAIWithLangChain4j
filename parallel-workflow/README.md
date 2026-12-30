@@ -4,11 +4,13 @@
 
 | | |
 |---|---|
-| **Port** | `8083` |
+| **Port** | `8080` (`server.port` in `application.yml`) |
 | **Pattern** | Parallel fan-out + join |
 | **API** | `POST /api/essay/run` |
-| **UI** | http://localhost:8083/ |
+| **UI** | http://localhost:8080/ |
 | **Stack** | Spring Boot · LangGraph4j (`ParallelNode`) · LangChain4j |
+
+> **One app at a time:** all workflow modules default to **8080**. Stop other apps on that port before starting this one.
 
 ---
 
@@ -85,7 +87,7 @@ Content-Type: application/json
 
 ### Mock mode
 
-Default scores **8, 7, 9** → average **8.0** with stub feedback. Live: `OPENAI_API_KEY` + `LLM_MOCK=false` (`env.example`).
+Default scores **8, 7, 9** → average **8.0** with stub feedback. Live: set `OPENAI_API_KEY`, `LLM_MOCK=false`, and optionally `SPRING_PROFILES_ACTIVE=development`.
 
 ---
 
@@ -93,7 +95,7 @@ Default scores **8, 7, 9** → average **8.0** with stub feedback. Live: `OPENAI
 
 | Setting | Default |
 |---------|---------|
-| `server.port` | `8083` |
+| `server.port` | `8080` |
 | `app.llm.mock` | `true` |
 
 ---
@@ -126,9 +128,11 @@ Details: [LEARNING.md](LEARNING.md).
 
 ## 8. Sibling workflow demos
 
-| Application | Port | Pattern |
-|-------------|------|---------|
-| sequential-workflow | 8082 | Linear chain |
-| iterative-workflow | 8081 | Critic loop |
-| **parallel-workflow** | 8083 | Parallel + join (this app) |
-| conditional-workflow | 8084 | Router after classify |
+| Application | Pattern |
+|-------------|---------|
+| sequential-workflow | Linear chain |
+| iterative-workflow | Critic loop |
+| **parallel-workflow** | Parallel + join (this app) |
+| conditional-workflow | Router after classify |
+
+Default port **8080** for each — only one running instance per port.

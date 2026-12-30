@@ -4,11 +4,13 @@
 
 | | |
 |---|---|
-| **Port** | `8082` |
+| **Port** | `8080` (`server.port` in `application.yml`) |
 | **Pattern** | Sequential (linear) |
 | **API** | `POST /api/blog/run` |
-| **UI** | http://localhost:8082/ |
+| **UI** | http://localhost:8080/ |
 | **Stack** | Spring Boot · LangGraph4j · LangChain4j |
+
+> **One app at a time:** `sequential-workflow`, `iterative-workflow`, `parallel-workflow`, `conditional-workflow`, and `travel-agent` all default to port **8080**. Stop the other process before starting this module, or set `server.port` (or `SERVER_PORT`) to run multiple demos side by side.
 
 ---
 
@@ -97,9 +99,9 @@ Content-Type: application/json
 
 | Setting | Default | Notes |
 |---------|---------|--------|
-| `server.port` | `8082` | |
+| `server.port` | `8080` | Shared default across workflow demos |
 | `app.llm.mock` | `true` | Stub outline + blog; no API key |
-| Live OpenAI | `LLM_MOCK=false` + `OPENAI_API_KEY` | Optional `SPRING_PROFILES_ACTIVE=development` — see `env.example` |
+| Live OpenAI | `LLM_MOCK=false` + `OPENAI_API_KEY` | Optional `SPRING_PROFILES_ACTIVE=development`, optional `OPENAI_MODEL` |
 
 ---
 
@@ -110,7 +112,7 @@ cd sequential-workflow
 mvn spring-boot:run
 ```
 
-Health: http://localhost:8082/actuator/health
+Health: http://localhost:8080/actuator/health
 
 ```bash
 mvn test
@@ -136,10 +138,12 @@ Deeper notes: [LEARNING.md](LEARNING.md).
 
 ## 8. Sibling workflow demos
 
-| Application | Port | Pattern |
-|-------------|------|---------|
-| **sequential-workflow** | 8082 | Linear chain (this app) |
-| iterative-workflow | 8081 | Critic loop until approve |
-| parallel-workflow | 8083 | 3 critics at once → join |
-| conditional-workflow | 8084 | Classify → one of 3 branches |
-| travel-agent | 8080 | Human-in-the-loop travel booking |
+| Application | Pattern |
+|-------------|---------|
+| **sequential-workflow** | Linear chain (this app) |
+| iterative-workflow | Critic loop until approve |
+| parallel-workflow | 3 critics at once → join |
+| conditional-workflow | Classify → one of 3 branches |
+| travel-agent | Human-in-the-loop travel booking |
+
+Each module uses port **8080** by default — switch apps, do not run two on the same port without changing config.

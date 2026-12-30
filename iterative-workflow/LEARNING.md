@@ -67,8 +67,12 @@ Run `mvn test` after graph changes.
 
 ## Related applications in this repository
 
-| App | Port | Focus |
-|-----|------|--------|
-| iterative-workflow | 8081 | Critic loop (this project) |
-| sequential-workflow | 8082 | Linear graphs |
-| travel-agent | 8080 | Human-in-the-loop interrupts |
+| App | Focus |
+|-----|--------|
+| iterative-workflow | Critic loop (this project) |
+| sequential-workflow | Linear graphs |
+| parallel-workflow | Parallel + join |
+| conditional-workflow | Conditional router |
+| travel-agent | Human-in-the-loop interrupts |
+
+Each module defaults to **port 8080** in `application.yml` — run one at a time.

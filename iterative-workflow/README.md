@@ -4,11 +4,13 @@
 
 | | |
 |---|---|
-| **Port** | `8081` |
+| **Port** | `8080` (`server.port` in `application.yml`) |
 | **Pattern** | Iterative loop + conditional edges |
 | **API** | `POST /api/posts/run` |
-| **UI** | http://localhost:8081/ |
+| **UI** | http://localhost:8080/ |
 | **Stack** | Spring Boot · LangGraph4j · LangChain4j |
+
+> **One app at a time:** workflow demos and `travel-agent` all default to **8080**. Stop other apps on that port before `mvn spring-boot:run` here.
 
 ---
 
@@ -99,9 +101,9 @@ Use **max iterations ≥ 2** in the UI if you want the minimum-revision rule to 
 
 | Setting | Default | Notes |
 |---------|---------|--------|
-| `server.port` | `8081` | |
+| `server.port` | `8080` | Shared default across workflow demos |
 | `app.llm.mock` | `true` | Fixed two-round demo |
-| Live OpenAI | `LLM_MOCK=false` + `OPENAI_API_KEY` | See `env.example` |
+| Live OpenAI | `LLM_MOCK=false` + `OPENAI_API_KEY` | Optional `SPRING_PROFILES_ACTIVE=development`, optional `OPENAI_MODEL` |
 
 ---
 
@@ -133,9 +135,11 @@ Details: [LEARNING.md](LEARNING.md).
 
 ## 8. Sibling workflow demos
 
-| Application | Port | Pattern |
-|-------------|------|---------|
-| sequential-workflow | 8082 | Linear blog chain |
-| **iterative-workflow** | 8081 | Critic loop (this app) |
-| parallel-workflow | 8083 | Parallel critics → join |
-| conditional-workflow | 8084 | Moderation router |
+| Application | Pattern |
+|-------------|---------|
+| sequential-workflow | Linear blog chain |
+| **iterative-workflow** | Critic loop (this app) |
+| parallel-workflow | Parallel critics → join |
+| conditional-workflow | Moderation router |
+
+Default port for each: **8080** — run one module at a time unless you change `server.port`.

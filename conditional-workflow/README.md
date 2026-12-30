@@ -4,11 +4,13 @@
 
 | | |
 |---|---|
-| **Port** | `8084` |
+| **Port** | `8080` (`server.port` in `application.yml`) |
 | **Pattern** | Conditional routing (no loop) |
 | **API** | `POST /api/moderation/run` |
-| **UI** | http://localhost:8084/ |
+| **UI** | http://localhost:8080/ |
 | **Stack** | Spring Boot · LangGraph4j · Java rules only (no LLM) |
+
+> **One app at a time:** workflow demos share port **8080**. Stop other Spring Boot apps on 8080 before running this module.
 
 ---
 
@@ -144,9 +146,11 @@ Details: [LEARNING.md](LEARNING.md).
 
 ## 8. Sibling workflow demos
 
-| Application | Port | Pattern |
-|-------------|------|---------|
-| sequential-workflow | 8082 | Linear chain |
-| iterative-workflow | 8081 | Critic loop |
-| parallel-workflow | 8083 | Parallel + join |
-| **conditional-workflow** | 8084 | Router (this app) |
+| Application | Pattern |
+|-------------|---------|
+| sequential-workflow | Linear chain |
+| iterative-workflow | Critic loop |
+| parallel-workflow | Parallel + join |
+| **conditional-workflow** | Router (this app) |
+
+All default to **8080** in `application.yml`.
