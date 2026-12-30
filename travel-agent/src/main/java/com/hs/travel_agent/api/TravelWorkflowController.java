@@ -116,8 +116,4 @@ public class TravelWorkflowController {
 		return workflowService.cancel(workflowId, reason);
 	}
 
-	@GetMapping("/{workflowId}/invoice")
-	public TravelWorkflowResponse invoice(@PathVariable String workflowId) {
-		return workflowService.invoice(workflowId);
-	}
 }

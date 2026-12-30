@@ -22,6 +22,16 @@ import com.hs.travel_agent.domain.WorkflowStage;
 import com.hs.travel_agent.provider.TravelBookingProvider;
 import com.hs.travel_agent.service.TravelAgents;
 
+/**
+ * Builds the LangGraph4j workflow once and reuses the compiled graph.
+ * <p>
+ * Happy path: collect requirements → parallel flight+weather search → flight HITL →
+ * hotel opt-in → (optional) hotel NL + search + HITL → invoice quote → final HITL →
+ * mock booking + invoice PDF metadata → completed.
+ * <p>
+ * Nodes named {@code *Approval}, {@code hotelOptIn}, and {@code hotelRequirements} are
+ * {@link CompileConfig#interruptBefore} breakpoints: the API resumes the graph after the user acts.
+ */
 @Component
 public class TravelWorkflowGraphFactory {
 

@@ -50,7 +50,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,metrics,prometheus
+        include: health,metrics
   tracing:
     sampling:
       probability: 1.0

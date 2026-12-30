@@ -2,16 +2,15 @@ package com.hs.travel_agent.hitl;
 
 import java.util.Comparator;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.hs.travel_agent.api.dto.WorkflowListItem;
-import com.hs.travel_agent.domain.WorkflowStage;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 import com.hs.travel_agent.domain.HitlStage;
+import com.hs.travel_agent.domain.WorkflowStage;
 
 @Repository
 @ConditionalOnProperty(name = "app.hitl.store", havingValue = "memory")
@@ -27,11 +26,6 @@ public class InMemoryTravelHitlStore implements TravelHitlStore {
 		store.put(workflowId, new Entry(
 				new PendingHitl(workflowId, graphThreadId, stage, "PENDING", payloadJson),
 				System.currentTimeMillis()));
-	}
-
-	@Override
-	public Optional<PendingHitl> findPending(String workflowId) {
-		return Optional.ofNullable(store.get(workflowId)).map(Entry::pending);
 	}
 
 	@Override
@@ -69,13 +63,7 @@ public class InMemoryTravelHitlStore implements TravelHitlStore {
 	}
 
 	private static WorkflowListItem toListItem(PendingHitl p, long createdAt) {
-		String payload = p.payloadJson();
-		String route = "Trip";
-		WorkflowStage stage = WorkflowStage.SEARCHING;
-		if (payload != null && payload.contains("|")) {
-			route = payload.substring(0, payload.indexOf('|'));
-			stage = WorkflowStage.valueOf(payload.substring(payload.indexOf('|') + 1));
-		}
-		return new WorkflowListItem(p.workflowId(), route, stage, p.status(), createdAt);
+		var parsed = HitlPayloadSupport.parse(p.payloadJson());
+		return new WorkflowListItem(p.workflowId(), parsed.route(), parsed.stage(), p.status(), createdAt);
 	}
 }

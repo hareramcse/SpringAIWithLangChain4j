@@ -3,10 +3,10 @@ package com.hs.travel_agent.llm;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.hs.travel_agent.api.SimpleTripParser;
 import com.hs.travel_agent.domain.TravelCatalog;
 import com.hs.travel_agent.domain.TravelClass;
 
@@ -21,6 +21,8 @@ final class TripTextRules {
 	private static final Pattern ONE_STOP = Pattern.compile("(?i)(?:up\\s+to\\s+)?(?:one|1)\\s+stop");
 	private static final Pattern DATE = Pattern.compile(
 			"(?i)(\\d{1,2})(?:st|nd|rd|th)?\\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\s+(\\d{4})");
+	private static final Pattern FROM_TO = Pattern.compile(
+			"(?i)from\\s+([\\w\\s]+?)\\s+to\\s+([\\w\\s]+?)(?:\\s|$|,|\\.)");
 
 	private TripTextRules() {
 	}
@@ -32,10 +34,10 @@ final class TripTextRules {
 		String raw = text.trim();
 		String source = null;
 		String dest = null;
-		var route = SimpleTripParser.route(raw);
+		var route = routeFromTo(raw);
 		if (route.isPresent()) {
-			source = route.get().sourceCity();
-			dest = route.get().destinationCity();
+			source = route.get().source();
+			dest = route.get().destination();
 		} else {
 			var arrow = Pattern.compile("(?i)([\\w\\s]+?)\\s+to\\s+([\\w\\s]+?)(?:\\s+in\\s+|\\s+on\\s+|,|\\.|$)")
 					.matcher(raw);
@@ -203,5 +205,24 @@ final class TripTextRules {
 
 	private static <T> T coalesce(T a, T b) {
 		return a != null ? a : b;
+	}
+
+	private static Optional<RouteHint> routeFromTo(String naturalLanguage) {
+		if (naturalLanguage == null || naturalLanguage.isBlank()) {
+			return Optional.empty();
+		}
+		Matcher m = FROM_TO.matcher(naturalLanguage.trim());
+		if (!m.find()) {
+			return Optional.empty();
+		}
+		String from = city(m.group(1).trim());
+		String to = city(m.group(2).trim());
+		if (from == null || to == null) {
+			return Optional.empty();
+		}
+		return Optional.of(new RouteHint(from, to));
+	}
+
+	private record RouteHint(String source, String destination) {
 	}
 }

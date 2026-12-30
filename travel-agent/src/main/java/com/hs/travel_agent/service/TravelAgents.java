@@ -36,10 +36,6 @@ public class TravelAgents {
 		this.tracer = tracer;
 	}
 
-	public List<FlightOption> searchFlights(TravelRequirements req, String workflowId) {
-		return searchFlightOptions(req, workflowId).options();
-	}
-
 	public FlightSearchOutcome searchFlightOptions(TravelRequirements req, String workflowId) {
 		return tracer.trace("FlightAgent", workflowId, () -> {
 			var raw = flights.search(req);

@@ -426,7 +426,7 @@ public class TravelWorkflowService {
 				request.rooms() > 0 ? request.rooms() : 1,
 				request.travelClass() != null ? request.travelClass() : TravelClass.ECONOMY,
 				request.maxBudgetInr(),
-				null,
+				request.minHotelRating(),
 				null,
 				request.maxStops());
 	}

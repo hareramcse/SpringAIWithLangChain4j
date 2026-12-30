@@ -10,10 +10,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import com.hs.travel_agent.service.HotelOptionSupport;
 
 import tools.jackson.databind.JsonNode;
 import com.hs.travel_agent.config.TravelIntegrationsProperties;
@@ -78,7 +78,7 @@ public class TavilyHotelSearchProvider implements HotelSearchProvider {
 		String title = resolveHotelName(row, snippet, index);
 		String id = UUID.nameUUIDFromBytes((title + index).getBytes()).toString().substring(0, 8);
 		String loc = snippet == null || snippet.isBlank() ? city : city + " — " + truncate(snippet, 80);
-		double rating = parseStarRating(title, snippet);
+		double rating = HotelOptionSupport.parseStarRating(title, snippet);
 
 		BigDecimal nightly = BigDecimal.valueOf(3200 + index * 450L).setScale(2, RoundingMode.HALF_UP);
 		BigDecimal total = nightly
@@ -125,26 +125,6 @@ public class TavilyHotelSearchProvider implements HotelSearchProvider {
 			return fromSnippet;
 		}
 		return "Hotel " + (index + 1);
-	}
-
-	private static final Pattern STAR_RATING = Pattern.compile("(\\d(?:\\.\\d)?)\\s*-?\\s*star", Pattern.CASE_INSENSITIVE);
-
-	public static double parseStarRating(String title, String snippet) {
-		String blob = Stream.of(title, snippet)
-				.filter(s -> s != null && !s.isBlank())
-				.collect(Collectors.joining(" "));
-		if (!blob.isBlank()) {
-			Matcher matcher = STAR_RATING.matcher(blob);
-			if (matcher.find()) {
-				double stars = Double.parseDouble(matcher.group(1));
-				return roundStars(Math.min(5.0, Math.max(1.0, stars)));
-			}
-		}
-		return 4.0;
-	}
-
-	private static double roundStars(double value) {
-		return Math.round(value * 10.0) / 10.0;
 	}
 
 	private static String firstText(JsonNode row, String... fields) {

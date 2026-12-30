@@ -1,7 +1,6 @@
 package com.hs.travel_agent.hitl;
 
 import java.util.List;
-import java.util.Optional;
 
 import com.hs.travel_agent.api.dto.WorkflowListItem;
 import com.hs.travel_agent.domain.WorkflowStage;
@@ -43,23 +42,6 @@ public class JdbcTravelHitlStore implements TravelHitlStore {
 	}
 
 	@Override
-	public Optional<PendingHitl> findPending(String workflowId) {
-		return jdbc.query("""
-				SELECT workflow_id, langgraph_thread_id, approval_stage, approval_status, context_json
-				FROM travel_workflow_approval_requests WHERE workflow_id = ?
-				""",
-				rs -> rs.next()
-						? Optional.of(new PendingHitl(
-								rs.getString(1),
-								rs.getString(2),
-								HitlStage.valueOf(rs.getString(3)),
-								rs.getString(4),
-								rs.getString(5)))
-						: Optional.empty(),
-				workflowId);
-	}
-
-	@Override
 	public void markDecided(String workflowId, boolean approved) {
 		jdbc.update("""
 				UPDATE travel_workflow_approval_requests
@@ -94,17 +76,11 @@ public class JdbcTravelHitlStore implements TravelHitlStore {
 				LIMIT ?
 				""",
 				(rs, rowNum) -> {
-					String payload = rs.getString(2);
-					String route = "Trip";
-					WorkflowStage stage = WorkflowStage.SEARCHING;
-					if (payload != null && payload.contains("|")) {
-						route = payload.substring(0, payload.indexOf('|'));
-						stage = WorkflowStage.valueOf(payload.substring(payload.indexOf('|') + 1));
-					}
+					var parsed = HitlPayloadSupport.parse(rs.getString(2));
 					return new WorkflowListItem(
 							rs.getString(1),
-							route,
-							stage,
+							parsed.route(),
+							parsed.stage(),
 							rs.getString(3),
 							rs.getLong(4));
 				},

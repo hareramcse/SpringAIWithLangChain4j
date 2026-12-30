@@ -7,21 +7,19 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import com.hs.travel_agent.config.TravelIntegrationsProperties.Mcp;
 
+/**
+ * Calls MCP tools over HTTP (e.g. Tavily {@code tavily_search}).
+ */
 @Component
 public class McpToolClient {
 
 	private final McpStreamableHttpClient http;
-	private final McpStdioClient stdio;
 
-	public McpToolClient(McpStreamableHttpClient http, McpStdioClient stdio) {
+	public McpToolClient(McpStreamableHttpClient http) {
 		this.http = http;
-		this.stdio = stdio;
 	}
 
 	public JsonNode callTool(Mcp config, String toolName, Map<String, Object> arguments) {
-		if (config.isStdio()) {
-			return stdio.callTool(config, toolName, arguments);
-		}
 		if (config.url() == null || config.url().isBlank()) {
 			throw new McpIntegrationException("MCP HTTP url is not configured");
 		}

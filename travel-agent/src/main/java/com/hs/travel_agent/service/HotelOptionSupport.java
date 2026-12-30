@@ -5,11 +5,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.hs.travel_agent.domain.HotelOption;
-import com.hs.travel_agent.provider.tavily.TavilyHotelSearchProvider;
 
 public final class HotelOptionSupport {
+
+	private static final Pattern STAR_RATING =
+			Pattern.compile("(\\d(?:\\.\\d)?)\\s*-?\\s*star", Pattern.CASE_INSENSITIVE);
 
 	private HotelOptionSupport() {
 	}
@@ -96,8 +102,22 @@ public final class HotelOptionSupport {
 		if (stored >= 1.1 && stored <= 5.0) {
 			return Math.round(stored * 10.0) / 10.0;
 		}
-		return TavilyHotelSearchProvider.parseStarRating(
-				title != null ? title : "", location != null ? location : "");
+		return parseStarRating(title != null ? title : "", location != null ? location : "");
+	}
+
+	/** Parses "4 star" / "5-star" from Tavily snippets; defaults to 4.0. */
+	public static double parseStarRating(String title, String snippet) {
+		String blob = Stream.of(title, snippet)
+				.filter(s -> s != null && !s.isBlank())
+				.collect(Collectors.joining(" "));
+		if (!blob.isBlank()) {
+			Matcher matcher = STAR_RATING.matcher(blob);
+			if (matcher.find()) {
+				double stars = Double.parseDouble(matcher.group(1));
+				return Math.round(Math.min(5.0, Math.max(1.0, stars)) * 10.0) / 10.0;
+			}
+		}
+		return 4.0;
 	}
 
 	private static String stringAt(Map<?, ?> map, String... keys) {

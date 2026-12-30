@@ -84,6 +84,7 @@ public class NaturalLanguageTravelParser {
 				parsed.rooms() != null ? parsed.rooms() : 1,
 				parsed.travelClass() != null ? parsed.travelClass() : TravelClass.ECONOMY,
 				parsed.maxBudgetInr(),
+				parsed.minHotelRating(),
 				parsed.maxStops());
 	}
 
@@ -154,8 +155,7 @@ public class NaturalLanguageTravelParser {
 				Extract hotel search preferences for a stay in %s, India. Reply JSON only.
 				maxBudgetInr is total stay cost (all nights and rooms combined), not per night.
 				Schema:
-				{"minHotelRating":number|null,"maxBudgetInr":number|null,"rooms":number|null,
-				"preferredHotelName":string|null,"roomTypeHint":string|null,"summary":string}
+				{"minHotelRating":number|null,"maxBudgetInr":number|null,"summary":string}
 				User:
 				%s
 				""".formatted(dest, text);
@@ -163,9 +163,6 @@ public class NaturalLanguageTravelParser {
 		return new HotelParseResult(
 				doubleOrNull(node, "minHotelRating"),
 				intOrNull(node, "maxBudgetInr"),
-				textOrNull(node, "preferredHotelName"),
-				textOrNull(node, "roomTypeHint"),
-				"SEARCH",
 				textOrNull(node, "summary"));
 	}
 
@@ -179,7 +176,7 @@ public class NaturalLanguageTravelParser {
 		if (lower.contains("5 star")) {
 			rating = 5.0;
 		}
-		return new HotelParseResult(rating, budget, null, null, "SEARCH", "Parsed with rules: " + text);
+		return new HotelParseResult(rating, budget, "Parsed with rules: " + text);
 	}
 
 	private JsonNode readJson(String raw) {
