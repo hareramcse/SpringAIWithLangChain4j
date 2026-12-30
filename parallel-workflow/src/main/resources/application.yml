@@ -1,0 +1,23 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: parallel-workflow
+
+app:
+  llm:
+    mock: ${LLM_MOCK:true}
+
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: ${OPENAI_API_KEY:}
+      model-name: ${OPENAI_MODEL:gpt-4o-mini}
+      temperature: 0.0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
