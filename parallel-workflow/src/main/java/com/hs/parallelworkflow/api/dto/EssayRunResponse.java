@@ -9,5 +9,9 @@ public record EssayRunResponse(
 		String clarityFeedback,
 		String overallFeedback,
 		List<Integer> individualScores,
-		Double avgScore) {
+		Double avgScore,
+		Integer languageScore,
+		Integer analysisScore,
+		Integer clarityScore,
+		List<EssayWorkflowStep> steps) {
 }

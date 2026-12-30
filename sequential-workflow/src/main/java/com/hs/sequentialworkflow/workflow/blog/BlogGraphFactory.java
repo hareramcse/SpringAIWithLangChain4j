@@ -19,8 +19,8 @@ import com.hs.sequentialworkflow.llm.SequentialLlmClient;
 @Component
 public class BlogGraphFactory {
 
-	private static final String NODE_OUTLINE = "create_outline";
-	private static final String NODE_BLOG = "create_blog";
+	public static final String NODE_OUTLINE = "create_outline";
+	public static final String NODE_BLOG = "create_blog";
 
 	private final SequentialLlmClient llm;
 	private final BaseCheckpointSaver checkpointSaver;

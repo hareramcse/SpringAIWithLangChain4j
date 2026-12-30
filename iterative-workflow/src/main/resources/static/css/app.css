@@ -1,9 +1,19 @@
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
 body {
 	font-family: system-ui, sans-serif;
 	max-width: 42rem;
 	margin: 2rem auto;
 	padding: 0 1rem;
 	line-height: 1.5;
+	overflow-x: hidden;
+}
+main {
+	max-width: 100%;
+	min-width: 0;
 }
 header h1 {
 	margin-bottom: 0.25rem;
@@ -33,10 +43,22 @@ button {
 	cursor: pointer;
 }
 pre {
+	display: block;
+	width: 100%;
+	max-width: 100%;
+	margin: 0;
 	white-space: pre-wrap;
+	word-break: break-word;
+	overflow-wrap: anywhere;
 	background: #f4f4f5;
 	padding: 1rem;
 	border-radius: 6px;
+	overflow-x: auto;
+}
+#rounds {
+	max-width: 100%;
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
 }
 .meta {
 	color: #555;
@@ -50,8 +72,10 @@ pre {
 }
 .rounds {
 	width: 100%;
+	max-width: 100%;
 	border-collapse: collapse;
 	font-size: 0.9rem;
+	table-layout: fixed;
 }
 .rounds th,
 .rounds td {
@@ -59,6 +83,16 @@ pre {
 	padding: 0.5rem;
 	vertical-align: top;
 	text-align: left;
+	word-break: break-word;
+	overflow-wrap: anywhere;
+}
+.rounds th:nth-child(1),
+.rounds td:nth-child(1) {
+	width: 2.5rem;
+}
+.rounds th:nth-child(2),
+.rounds td:nth-child(2) {
+	width: 7rem;
 }
 .rounds th {
 	background: #f4f4f5;

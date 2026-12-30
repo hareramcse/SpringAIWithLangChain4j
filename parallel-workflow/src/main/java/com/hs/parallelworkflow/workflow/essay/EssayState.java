@@ -1,6 +1,7 @@
 package com.hs.parallelworkflow.workflow.essay;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -14,18 +15,29 @@ public class EssayState extends AgentState {
 	public static final String LANGUAGE_FEEDBACK = "language_feedback";
 	public static final String ANALYSIS_FEEDBACK = "analysis_feedback";
 	public static final String CLARITY_FEEDBACK = "clarity_feedback";
+	public static final String LANGUAGE_SCORE = "language_score";
+	public static final String ANALYSIS_SCORE = "analysis_score";
+	public static final String CLARITY_SCORE = "clarity_score";
 	public static final String OVERALL_FEEDBACK = "overall_feedback";
 	public static final String INDIVIDUAL_SCORES = "individual_scores";
 	public static final String AVG_SCORE = "avg_score";
 
-	public static final Map<String, Channel<?>> SCHEMA = Map.of(
-			ESSAY, Channels.bare(),
-			LANGUAGE_FEEDBACK, Channels.bare(),
-			ANALYSIS_FEEDBACK, Channels.bare(),
-			CLARITY_FEEDBACK, Channels.bare(),
-			OVERALL_FEEDBACK, Channels.bare(),
-			INDIVIDUAL_SCORES, Channels.appender(ArrayList::new),
-			AVG_SCORE, Channels.bare());
+	public static final Map<String, Channel<?>> SCHEMA = buildSchema();
+
+	private static Map<String, Channel<?>> buildSchema() {
+		Map<String, Channel<?>> schema = new HashMap<>();
+		schema.put(ESSAY, Channels.bare());
+		schema.put(LANGUAGE_FEEDBACK, Channels.bare());
+		schema.put(ANALYSIS_FEEDBACK, Channels.bare());
+		schema.put(CLARITY_FEEDBACK, Channels.bare());
+		schema.put(LANGUAGE_SCORE, Channels.bare());
+		schema.put(ANALYSIS_SCORE, Channels.bare());
+		schema.put(CLARITY_SCORE, Channels.bare());
+		schema.put(OVERALL_FEEDBACK, Channels.bare());
+		schema.put(INDIVIDUAL_SCORES, Channels.appender(ArrayList::new));
+		schema.put(AVG_SCORE, Channels.bare());
+		return Map.copyOf(schema);
+	}
 
 	public EssayState(Map<String, Object> init) {
 		super(init);
@@ -47,6 +59,18 @@ public class EssayState extends AgentState {
 		return value(CLARITY_FEEDBACK).map(Object::toString).orElse(null);
 	}
 
+	public Integer languageScore() {
+		return intOrNull(LANGUAGE_SCORE);
+	}
+
+	public Integer analysisScore() {
+		return intOrNull(ANALYSIS_SCORE);
+	}
+
+	public Integer clarityScore() {
+		return intOrNull(CLARITY_SCORE);
+	}
+
 	public String overallFeedback() {
 		return value(OVERALL_FEEDBACK).map(Object::toString).orElse(null);
 	}
@@ -58,5 +82,9 @@ public class EssayState extends AgentState {
 
 	public Double avgScore() {
 		return value(AVG_SCORE).map(v -> v instanceof Number n ? n.doubleValue() : Double.parseDouble(v.toString())).orElse(null);
+	}
+
+	private Integer intOrNull(String key) {
+		return value(key).map(v -> v instanceof Number n ? n.intValue() : Integer.parseInt(v.toString())).orElse(null);
 	}
 }

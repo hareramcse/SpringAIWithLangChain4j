@@ -9,7 +9,7 @@
 <body>
 <header>
 	<h1>Conditional workflow — content moderation</h1>
-	<p>Classify a post, then route to publish, human review, or automatic rejection</p>
+	<p>Classify a post, then execute exactly one outcome branch</p>
 </header>
 <main>
 	<section class="panel">
@@ -21,7 +21,14 @@
 			<option value="trusted">trusted</option>
 		</select>
 		<button type="button" id="runBtn">Run workflow</button>
-		<pre class="out hidden" id="out"></pre>
+	</section>
+	<section class="panel hidden" id="resultPanel">
+		<h2>Final outcome</h2>
+		<pre id="finalResult"></pre>
+		<p class="meta" id="meta"></p>
+		<h3>How we got here</h3>
+		<p class="hint">Steps 1–2 always run; step 3 is the branch chosen by the router after classify.</p>
+		<div id="steps"></div>
 	</section>
 	<p class="error hidden" id="error"></p>
 </main>

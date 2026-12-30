@@ -1,58 +1,67 @@
 # iterative-workflow
 
-A Spring Boot application on port **8081** with a single workflow: **iterative social-post refinement**. Given a topic, the system drafts a short post, has a separate LLM act as critic, and—when needed—rewrites using feedback until the critic approves or a maximum iteration count is reached.
+**Social post refinement** — generate a draft, evaluate with a critic LLM, optimize from feedback, and repeat until approved or max iterations.
 
-**Stack:** Spring Boot · LangGraph4j (conditional loop) · LangChain4j
-
----
-
-## The use case: generate, evaluate, optimize
-
-One-shot generation is fast but inconsistent. When quality matters (marketing copy, announcements, summaries), teams often use a **writer / critic** loop:
-
-1. **Generate** — produce draft v1 for the topic.
-2. **Evaluate** — second model pass returns `APPROVED` or `NEEDS_IMPROVEMENT` plus feedback.
-3. **Optimize** — if improvement is required and budget remains, rewrite using feedback and **evaluate** again.
-
-LangGraph4j models that as a graph with a conditional edge from `evaluate` either to **END** or to `optimize` (then back to `evaluate`).
+| | |
+|---|---|
+| **Port** | `8081` |
+| **Pattern** | Iterative loop + conditional edges |
+| **API** | `POST /api/posts/run` |
+| **UI** | http://localhost:8081/ |
+| **Stack** | Spring Boot · LangGraph4j · LangChain4j |
 
 ---
 
-## Graph
+## 1. What you learn here
+
+A single LLM call is fast; **quality loops** add a writer and a critic:
+
+1. **Generate** — first draft for a topic.
+2. **Evaluate** — verdict `APPROVED` or `NEEDS_IMPROVEMENT` plus feedback.
+3. **Optimize** — rewrite using feedback, then evaluate again.
+
+LangGraph4j expresses the loop as `evaluate → (optimize → evaluate)*` with a router that picks **END** or **optimize**.
+
+---
+
+## 2. Graph
 
 ```text
 START → generate → evaluate ─┬→ END
-                              └→ optimize → evaluate (repeat)
+                              └→ optimize → evaluate  (repeat)
 ```
 
-| Node | Responsibility |
-|------|----------------|
-| `generate` | First draft; appends to `postHistory` |
-| `evaluate` | Structured verdict + feedback; appends to `feedbackHistory` and `evaluationHistory` |
-| `optimize` | New draft from topic + latest post + feedback; increments `iteration` |
+| Node | Role |
+|------|------|
+| `generate` | First draft → `postHistory` |
+| `evaluate` | Critic JSON → `evaluation`, `feedback`, histories |
+| `optimize` | Revised draft → `postHistory`, bumps `iteration` |
 
-**Stopping rules**
+### When the loop stops
 
-- Stop when `iteration >= maxIteration` (last draft is still returned).
-- Stop on `APPROVED` when allowed. If `maxIteration > 1`, approval only ends the run after **at least two** posts exist—so you always see feedback applied once, not an instant pass on draft v1.
-
----
-
-## State highlights
-
-| Field | Purpose |
-|-------|---------|
-| `topic`, `maxIteration`, `iteration` | Inputs and progress |
-| `postHistory` | Every draft version |
-| `feedbackHistory` | Critic text per evaluate step |
-| `evaluationHistory` | `APPROVED` / `NEEDS_IMPROVEMENT` per evaluate step |
-| `finalPost` (in API) | Last entry in `postHistory` |
-
-Appender channels preserve full audit trails for the UI table.
+| Condition | Effect |
+|-----------|--------|
+| `iteration >= maxIteration` | Stop with last draft |
+| `APPROVED` and `maxIteration <= 1` | Stop immediately |
+| `APPROVED` and `maxIteration > 1` | Stop only if `postHistory` has **≥ 2** entries (at least one optimize pass) |
 
 ---
 
-## API
+## 3. Run path (matches the UI)
+
+| UI section | Source in JSON |
+|------------|----------------|
+| **Final post** | `finalPost` |
+| **Meta** | `evaluation`, `iteration`, `maxIteration`, evaluate pass count |
+| **Round-by-round table** | `postHistory`, `feedbackHistory`, `evaluationHistory` aligned by row |
+
+Each **round** is one evaluate (and optionally optimize before the next). You see which draft was judged, the critic verdict, and the feedback that drove the next rewrite.
+
+---
+
+## 4. API
+
+### Request
 
 ```http
 POST /api/posts/run
@@ -64,38 +73,69 @@ Content-Type: application/json
 }
 ```
 
-**Typical mock run** (`app.llm.mock=true`, default): draft v1 → `NEEDS_IMPROVEMENT` → optimized v2 → `APPROVED`.
+### Response fields
 
-**Live OpenAI:** `OPENAI_API_KEY`, `LLM_MOCK=false`, profile `development` — see `env.example`.
+| Field | Description |
+|-------|-------------|
+| `runId` | Graph thread id for this run |
+| `topic` | Input topic |
+| `finalPost` | Last draft in `postHistory` |
+| `evaluation` | Latest critic verdict |
+| `feedback` | Latest critic feedback text |
+| `iteration` / `maxIteration` | Progress vs cap |
+| `postHistory` | Every draft version |
+| `feedbackHistory` | Feedback per evaluate step |
+| `evaluationHistory` | `APPROVED` / `NEEDS_IMPROVEMENT` per evaluate step |
 
-Use **max iterations ≥ 2** in the UI if you want to observe the optimize path under the minimum-revision rule.
+### Mock mode (default)
+
+Typical path: draft v1 → `NEEDS_IMPROVEMENT` → optimize → draft v2 → `APPROVED`. No `OPENAI_API_KEY` required.
+
+Use **max iterations ≥ 2** in the UI if you want the minimum-revision rule to force an optimize step before approve.
 
 ---
 
-## Run and test
+## 5. Configuration
+
+| Setting | Default | Notes |
+|---------|---------|--------|
+| `server.port` | `8081` | |
+| `app.llm.mock` | `true` | Fixed two-round demo |
+| Live OpenAI | `LLM_MOCK=false` + `OPENAI_API_KEY` | See `env.example` |
+
+---
+
+## 6. Run and test
 
 ```bash
+cd iterative-workflow
 mvn spring-boot:run
 ```
-
-| Resource | URL |
-|----------|-----|
-| UI | http://localhost:8081/ |
-| API | `POST /api/posts/run` |
 
 ```bash
 mvn test
 ```
 
+---
+
+## 7. Code map
+
+| Area | Role |
+|------|------|
+| `workflow/PostWorkflowGraphFactory.java` | Loop + `routeEvaluation` |
+| `workflow/PostWorkflowState.java` | Appender histories |
+| `llm/PostLlmClient.java` | Generate / evaluate / optimize |
+| `api/PostWorkflowController.java` | REST |
+
 Details: [LEARNING.md](LEARNING.md).
 
 ---
 
-## How this differs from the other workflow demos
+## 8. Sibling workflow demos
 
-| App | Port | Idea |
-|-----|------|------|
-| **iterative-workflow** | 8081 | Quality loop with critic |
-| sequential-workflow | 8082 | Two-step blog chain, no loop |
-| parallel-workflow | 8083 | Three critics at once |
-| conditional-workflow | 8084 | Publish vs queue vs reject |
+| Application | Port | Pattern |
+|-------------|------|---------|
+| sequential-workflow | 8082 | Linear blog chain |
+| **iterative-workflow** | 8081 | Critic loop (this app) |
+| parallel-workflow | 8083 | Parallel critics → join |
+| conditional-workflow | 8084 | Moderation router |

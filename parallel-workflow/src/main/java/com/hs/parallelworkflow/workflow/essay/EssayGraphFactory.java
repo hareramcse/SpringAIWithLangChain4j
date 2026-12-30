@@ -66,20 +66,21 @@ public class EssayGraphFactory {
 	}
 
 	private Map<String, Object> evaluateLanguage(EssayState state) {
-		return criterionUpdate(llm.evaluateLanguage(state.essay()), EssayState.LANGUAGE_FEEDBACK);
+		return criterionUpdate(llm.evaluateLanguage(state.essay()), EssayState.LANGUAGE_FEEDBACK, EssayState.LANGUAGE_SCORE);
 	}
 
 	private Map<String, Object> evaluateAnalysis(EssayState state) {
-		return criterionUpdate(llm.evaluateAnalysis(state.essay()), EssayState.ANALYSIS_FEEDBACK);
+		return criterionUpdate(llm.evaluateAnalysis(state.essay()), EssayState.ANALYSIS_FEEDBACK, EssayState.ANALYSIS_SCORE);
 	}
 
 	private Map<String, Object> evaluateThought(EssayState state) {
-		return criterionUpdate(llm.evaluateClarity(state.essay()), EssayState.CLARITY_FEEDBACK);
+		return criterionUpdate(llm.evaluateClarity(state.essay()), EssayState.CLARITY_FEEDBACK, EssayState.CLARITY_SCORE);
 	}
 
-	private static Map<String, Object> criterionUpdate(CriterionEvaluation eval, String feedbackKey) {
+	private static Map<String, Object> criterionUpdate(CriterionEvaluation eval, String feedbackKey, String scoreKey) {
 		Map<String, Object> update = new HashMap<>();
 		update.put(feedbackKey, eval.feedback());
+		update.put(scoreKey, eval.score());
 		update.put(EssayState.INDIVIDUAL_SCORES, List.of(eval.score()));
 		return update;
 	}
@@ -89,8 +90,25 @@ public class EssayGraphFactory {
 				state.languageFeedback() != null ? state.languageFeedback() : "",
 				state.analysisFeedback() != null ? state.analysisFeedback() : "",
 				state.clarityFeedback() != null ? state.clarityFeedback() : "");
-		List<Integer> scores = state.individualScores();
-		double avg = scores.isEmpty() ? 0.0 : scores.stream().mapToInt(Integer::intValue).average().orElse(0.0);
+		double avg = averageScores(state.languageScore(), state.analysisScore(), state.clarityScore());
 		return Map.of(EssayState.OVERALL_FEEDBACK, overall, EssayState.AVG_SCORE, avg);
+	}
+
+	private static double averageScores(Integer language, Integer analysis, Integer clarity) {
+		int count = 0;
+		int sum = 0;
+		if (language != null) {
+			sum += language;
+			count++;
+		}
+		if (analysis != null) {
+			sum += analysis;
+			count++;
+		}
+		if (clarity != null) {
+			sum += clarity;
+			count++;
+		}
+		return count == 0 ? 0.0 : (double) sum / count;
 	}
 }

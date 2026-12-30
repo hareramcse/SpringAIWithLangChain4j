@@ -1,42 +1,65 @@
 # sequential-workflow
 
-A Spring Boot application on port **8082** that demonstrates one **linear** LangGraph4j workflow: **blog prompt chaining**. You supply a title; the graph runs two LLM steps in order—outline, then full article—and returns both artifacts.
+**Blog prompt chaining** — two LLM nodes in a fixed order, shared graph state, no branches and no loops.
 
-**Stack:** Spring Boot · LangGraph4j · LangChain4j (OpenAI-compatible chat model)
-
----
-
-## The use case: chained prompts
-
-Writing a long-form post in a single prompt often produces shallow or wandering text. A common pattern is to **decompose** the work:
-
-1. **Plan** — ask the model for a structured outline (sections, beats, scope).
-2. **Draft** — ask again with that outline in context so the second answer stays on structure.
-
-This app implements that as an explicit graph instead of manual string passing in a controller. Shared **state** carries `title`, then `outline`, then `content`. Each step is a named node; edges always go forward—there is no branching and no loop.
-
-That is the definition of a **sequential workflow**: fixed topology, each node may read everything earlier nodes wrote.
+| | |
+|---|---|
+| **Port** | `8082` |
+| **Pattern** | Sequential (linear) |
+| **API** | `POST /api/blog/run` |
+| **UI** | http://localhost:8082/ |
+| **Stack** | Spring Boot · LangGraph4j · LangChain4j |
 
 ---
 
-## Graph
+## 1. What you learn here
+
+Long-form text is easier to control when you **split prompts**:
+
+1. **Outline** — structure and section plan for a title.
+2. **Draft** — full article conditioned on that outline.
+
+This project wires those steps as a LangGraph4j graph so state (`title` → `outline` → `content`) and node names stay explicit. That is the baseline pattern before parallel fan-out, conditional routing, or critique loops in the other demos.
+
+---
+
+## 2. Graph
 
 ```text
 START → create_outline → create_blog → END
 ```
 
-| Node | Reads | Writes |
-|------|--------|--------|
-| `create_outline` | `title` | `outline` |
-| `create_blog` | `title`, `outline` | `content` |
+| Step | Node | Input (state) | Output (state) |
+|------|------|----------------|----------------|
+| 1 | `create_outline` | `title` | `outline` |
+| 2 | `create_blog` | `title`, `outline` | `content` |
 
-LangGraph4j invokes nodes through `node_async`; `GraphInvoker` calls `invokeSync` once per HTTP request with a fresh `threadId`.
+Execution is strictly one-after-another: step 2 never runs until step 1 completes.
 
 ---
 
-## State and API
+## 3. Run path (matches the UI)
 
-**Request**
+After you click **Run workflow**, the UI shows:
+
+| UI section | Meaning |
+|------------|---------|
+| **Final outcome** | `content` — the blog draft from step 2 |
+| **Meta** | Title used and that two sequential nodes ran |
+| **How we got here** | Table built from `steps[]` (see below) |
+
+**Timeline rows (API `steps`)**
+
+| Step | Phase | Node | What happened |
+|------|--------|------|----------------|
+| 1 | sequential | `create_outline` | LLM (or mock) returns outline for the title |
+| 2 | sequential | `create_blog` | LLM uses title + outline to produce `content` |
+
+---
+
+## 4. API
+
+### Request
 
 ```http
 POST /api/blog/run
@@ -45,44 +68,78 @@ Content-Type: application/json
 { "title": "The future of agentic AI" }
 ```
 
-**Response**
+### Response fields
 
-| Field | Meaning |
-|-------|---------|
-| `title` | Echo of input |
-| `outline` | First-node output (sections / bullets) |
-| `content` | Second-node draft built from title + outline |
+| Field | Description |
+|-------|-------------|
+| `title` | Echo of request |
+| `outline` | After step 1 |
+| `content` | After step 2 — **final deliverable** |
+| `steps` | `{ step, phase, graphNode, title, detail }[]` for the UI table |
 
-**Example (mock mode)**
+### Example response (mock mode)
 
-The default mock client returns a numbered outline and a short stub article so you can learn the flow without an API key. With **live OpenAI**, set `OPENAI_API_KEY`, `LLM_MOCK=false`, and optionally `SPRING_PROFILES_ACTIVE=development` (see `env.example`).
+```json
+{
+  "title": "Agentic AI",
+  "outline": "1. Introduction — Agentic AI\n2. Key trends\n...",
+  "content": "# Agentic AI\n\n(Mock blog...)",
+  "steps": [
+    { "step": 1, "phase": "sequential", "graphNode": "create_outline", "title": "Create outline", "detail": "..." },
+    { "step": 2, "phase": "sequential", "graphNode": "create_blog", "title": "Write blog", "detail": "..." }
+  ]
+}
+```
 
 ---
 
-## Why this matters for larger systems
+## 5. Configuration
 
-- **Testability** — you can unit-test the graph with a mock `SequentialLlmClient` and assert state after each node.
-- **Observability** — node names show up in logs and future tracing as clear stages (`create_outline` vs a generic `callLlm`).
-- **Evolution** — adding a third step (e.g. `edit_for_tone`) is a new node and edge, not a growing method.
-
-Other demos in this repository use the same LangGraph4j compile/invoke model for **parallel** fan-out (port 8083), **conditional** routing (8084), and **iterative** loops (8081).
+| Setting | Default | Notes |
+|---------|---------|--------|
+| `server.port` | `8082` | |
+| `app.llm.mock` | `true` | Stub outline + blog; no API key |
+| Live OpenAI | `LLM_MOCK=false` + `OPENAI_API_KEY` | Optional `SPRING_PROFILES_ACTIVE=development` — see `env.example` |
 
 ---
 
-## Run and test
+## 6. Run and test
 
 ```bash
+cd sequential-workflow
 mvn spring-boot:run
 ```
 
-| Resource | URL |
-|----------|-----|
-| UI | http://localhost:8082/ |
-| API | `POST /api/blog/run` |
-| Health | http://localhost:8082/actuator/health |
+Health: http://localhost:8082/actuator/health
 
 ```bash
 mvn test
 ```
 
-Implementation notes: [LEARNING.md](LEARNING.md).
+Tests force `app.llm.mock=true`.
+
+---
+
+## 7. Code map
+
+| Area | Role |
+|------|------|
+| `workflow/blog/BlogGraphFactory.java` | Graph definition |
+| `workflow/blog/BlogState.java` | State schema |
+| `workflow/SequentialWorkflowService.java` | Invoke graph + build `steps` |
+| `llm/SequentialLlmClient.java` | Mock / OpenAI |
+| `api/SequentialWorkflowController.java` | REST |
+
+Deeper notes: [LEARNING.md](LEARNING.md).
+
+---
+
+## 8. Sibling workflow demos
+
+| Application | Port | Pattern |
+|-------------|------|---------|
+| **sequential-workflow** | 8082 | Linear chain (this app) |
+| iterative-workflow | 8081 | Critic loop until approve |
+| parallel-workflow | 8083 | 3 critics at once → join |
+| conditional-workflow | 8084 | Classify → one of 3 branches |
+| travel-agent | 8080 | Human-in-the-loop travel booking |

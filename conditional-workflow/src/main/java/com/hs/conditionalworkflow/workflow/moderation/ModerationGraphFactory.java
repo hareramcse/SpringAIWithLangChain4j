@@ -21,11 +21,11 @@ import com.hs.conditionalworkflow.domain.ContentFlag;
 @Component
 public class ModerationGraphFactory {
 
-	static final String NODE_FORMAT = "format_post";
-	static final String NODE_ANALYZE = "analyze_content";
-	static final String NODE_APPROVE = "approve_post";
-	static final String NODE_FLAG = "flag_for_review";
-	static final String NODE_REJECT = "reject_post";
+	public static final String NODE_FORMAT = "format_post";
+	public static final String NODE_ANALYZE = "analyze_content";
+	public static final String NODE_APPROVE = "approve_post";
+	public static final String NODE_FLAG = "flag_for_review";
+	public static final String NODE_REJECT = "reject_post";
 
 	private final BaseCheckpointSaver checkpointSaver;
 	private final AtomicReference<CompiledGraph<ModerationState>> graph = new AtomicReference<>();

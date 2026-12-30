@@ -9,14 +9,21 @@
 <body>
 <header>
 	<h1>Sequential workflow — blog chaining</h1>
-	<p>Outline first, then full article — two LLM steps in a fixed order</p>
+	<p>Each graph step runs in order; later steps read from shared state</p>
 </header>
 <main>
 	<section class="panel">
 		<label for="title">Blog title</label>
 		<input id="title" type="text" value="The future of agentic AI" maxlength="200"/>
 		<button type="button" id="runBtn">Run workflow</button>
-		<pre class="out hidden" id="out"></pre>
+	</section>
+	<section class="panel hidden" id="resultPanel">
+		<h2>Final outcome</h2>
+		<pre id="finalContent"></pre>
+		<p class="meta" id="meta"></p>
+		<h3>How we got here</h3>
+		<p class="hint">Steps run one after another; step 2 cannot start until step 1 finishes.</p>
+		<div id="steps"></div>
 	</section>
 	<p class="error hidden" id="error"></p>
 </main>

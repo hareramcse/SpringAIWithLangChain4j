@@ -1,24 +1,30 @@
 # conditional-workflow
 
-A Spring Boot application on port **8084** that demonstrates **conditional routing** in LangGraph4j through one use case: **automated content moderation**. A post is formatted, classified, then sent down exactly one of three outcomes—publish, human review queue, or automatic rejection.
+**Content moderation** — format a post, classify it with rules, then run **exactly one** outcome branch: publish, human queue, or reject.
 
-**Stack:** Spring Boot · LangGraph4j (`addConditionalEdges`) — no external LLM; rules are plain Java
-
----
-
-## The use case: moderate before publish
-
-Social and community products need a pipeline that:
-
-1. **Normalizes** input (who posted, what they said).
-2. **Classifies** risk (spam, new user, trusted user).
-3. **Acts** with a different downstream effect per class—without running the other actions.
-
-That is a **router** after a classifier node. Only one terminal branch executes; approve, flag, and reject are separate nodes so policy changes stay localized.
+| | |
+|---|---|
+| **Port** | `8084` |
+| **Pattern** | Conditional routing (no loop) |
+| **API** | `POST /api/moderation/run` |
+| **UI** | http://localhost:8084/ |
+| **Stack** | Spring Boot · LangGraph4j · Java rules only (no LLM) |
 
 ---
 
-## Graph
+## 1. What you learn here
+
+Many pipelines are **if / else** at the product level:
+
+1. Normalize input.
+2. Set a **decision field** (`content_flag`).
+3. Route to different **action** nodes.
+
+LangGraph4j uses `addConditionalEdges` after `analyze_content`: the router returns the next **node name**; other branches are skipped. No API keys — logic lives in `ModerationGraphFactory`.
+
+---
+
+## 2. Graph
 
 ```text
 START → format_post → analyze_content ─┬→ approve_post ─────► END
@@ -26,29 +32,27 @@ START → format_post → analyze_content ─┬→ approve_post ─────
                                          └→ reject_post ─────► END
 ```
 
-| Node | Role |
-|------|------|
-| `format_post` | Builds `formatted_post`: `User (reputation) says: …` |
-| `analyze_content` | Sets `content_flag` from deterministic rules |
-| `approve_post` / `flag_for_review` / `reject_post` | Sets human-readable `result` for that outcome |
-
-**Router** `routeModeration` runs on a conditional edge after `analyze_content`. It returns the **next node name**; LangGraph4j maps that key via `addConditionalEdges`.
+| Node | Always runs? | Purpose |
+|------|----------------|---------|
+| `format_post` | Yes | `formatted_post` |
+| `analyze_content` | Yes | Sets `content_flag` |
+| `approve_post` / `flag_for_review` / `reject_post` | **One only** | Sets `result` message |
 
 ---
 
-## Classification rules
+## 3. Classification rules
 
-Evaluated on lowercased `post_content` and `user_reputation`:
+Checked on lowercased `post_content` and `user_reputation`:
 
-| Order | Condition | `content_flag` | Branch |
-|-------|-----------|----------------|--------|
-| 1 | Content contains `spam` or `buy now` | `rejected` | `reject_post` |
-| 2 | Else `user_reputation` is `new_user` | `review` | `flag_for_review` |
+| Priority | Rule | `content_flag` | Branch node |
+|----------|------|----------------|-------------|
+| 1 | Contains `spam` or `buy now` | `rejected` | `reject_post` |
+| 2 | Else reputation is `new_user` | `review` | `flag_for_review` |
 | 3 | Else | `approved` | `approve_post` |
 
-**Terminal messages**
+**Outcome messages**
 
-| Branch | `result` (example) |
+| Branch | `result` (summary) |
 |--------|---------------------|
 | Approve | Post published successfully to the timeline. |
 | Flag | Post sent to the human moderation queue. |
@@ -56,9 +60,27 @@ Evaluated on lowercased `post_content` and `user_reputation`:
 
 ---
 
-## API
+## 4. Run path (matches the UI)
 
-**Request**
+| UI section | Meaning |
+|------------|---------|
+| **Final outcome** | `result` — message from the branch that ran |
+| **Meta** | `contentFlag` + `routedNode` |
+| **How we got here** | `steps[]` table |
+
+**Timeline rows (API `steps`)**
+
+| Step | Phase | Node | Meaning |
+|------|--------|------|---------|
+| 1 | prepare | `format_post` | Display line: `User (reputation) says: …` |
+| 2 | classify | `analyze_content` | Why `content_flag` was set |
+| 3 | route | `approve_post` / `flag_for_review` / `reject_post` | Branch taken + final `result` |
+
+---
+
+## 5. API
+
+### Request
 
 ```http
 POST /api/moderation/run
@@ -70,44 +92,61 @@ Content-Type: application/json
 }
 ```
 
-**Response**
+`userReputation` — use `new_user` or `trusted` (other values follow the “trusted” path unless spam keywords match).
 
-| Field | Meaning |
-|-------|---------|
-| `formattedPost` | Normalized line shown to moderators |
+### Response fields
+
+| Field | Description |
+|-------|-------------|
+| `postContent`, `userReputation` | Echo inputs |
+| `formattedPost` | After step 1 |
 | `contentFlag` | `approved`, `review`, or `rejected` |
-| `result` | Outcome message for the chosen branch |
+| `routedNode` | Graph node that executed (e.g. `flag_for_review`) |
+| `result` | **Final outcome** text |
+| `steps` | UI timeline |
 
-**Walk-through:** A `new_user` posting benign marketing copy gets `review` (not auto-published). The same text from a `trusted` user with no spam keywords gets `approved`. A `trusted` user posting `spam buy now` still gets `rejected` because content rules run first.
+### Examples
 
-No API keys or mock flags—behavior is entirely in `ModerationGraphFactory`.
+| Input | `contentFlag` | `routedNode` |
+|-------|---------------|--------------|
+| Benign text, `new_user` | `review` | `flag_for_review` |
+| Benign text, `trusted` | `approved` | `approve_post` |
+| `spam buy now`, any reputation | `rejected` | `reject_post` |
 
 ---
 
-## Run and test
+## 6. Run and test
 
 ```bash
+cd conditional-workflow
 mvn spring-boot:run
 ```
 
-| Resource | URL |
-|----------|-----|
-| UI | http://localhost:8084/ |
-| API | `POST /api/moderation/run` |
+No environment variables required.
 
 ```bash
 mvn test
 ```
 
+---
+
+## 7. Code map
+
+| Area | Role |
+|------|------|
+| `workflow/moderation/ModerationGraphFactory.java` | Rules + conditional router |
+| `workflow/ConditionalWorkflowService.java` | Builds `steps` + `routedNode` |
+| `domain/ContentFlag.java` | Flag values |
+
 Details: [LEARNING.md](LEARNING.md).
 
 ---
 
-## Related demos
+## 8. Sibling workflow demos
 
-| App | Port | Pattern |
-|-----|------|---------|
-| sequential-workflow | 8082 | Fixed A → B chain |
-| iterative-workflow | 8081 | Loop until approved |
-| parallel-workflow | 8083 | Concurrent critics |
-| **conditional-workflow** | 8084 | Branch on classifier |
+| Application | Port | Pattern |
+|-------------|------|---------|
+| sequential-workflow | 8082 | Linear chain |
+| iterative-workflow | 8081 | Critic loop |
+| parallel-workflow | 8083 | Parallel + join |
+| **conditional-workflow** | 8084 | Router (this app) |

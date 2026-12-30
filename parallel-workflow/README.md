@@ -1,24 +1,30 @@
 # parallel-workflow
 
-A Spring Boot application on port **8083** that demonstrates **parallel** LangGraph4j execution for one use case: **multi-criteria essay review**. Three independent critics score the same essay at the same time; a final node merges feedback and computes an average score.
+**Essay review** — three rubric critics run in parallel, then one join node summarizes feedback and computes the average score.
 
-**Stack:** Spring Boot · LangGraph4j (`ParallelNode`) · LangChain4j
-
----
-
-## The use case: parallel rubrics
-
-Grading an essay on language, analysis, and clarity could be done in one giant prompt, but that blends criteria and is hard to debug. Treating each rubric as its **own node** has advantages:
-
-- Critics do not block each other—they run concurrently after **START**.
-- Each branch writes **different state keys** (and appends one score to a shared list).
-- A **join** node runs only after all branches finish, then synthesizes an overall summary.
-
-This matches how human panels often work: independent scores first, then a chair summarizes.
+| | |
+|---|---|
+| **Port** | `8083` |
+| **Pattern** | Parallel fan-out + join |
+| **API** | `POST /api/essay/run` |
+| **UI** | http://localhost:8083/ |
+| **Stack** | Spring Boot · LangGraph4j (`ParallelNode`) · LangChain4j |
 
 ---
 
-## Graph
+## 1. What you learn here
+
+Multiple **independent scores** (language, analysis, clarity) can run at the same time:
+
+- LangGraph4j: several `addEdge(START, …)` targets compile to one **parallel** wave.
+- Each branch writes its own feedback and score fields.
+- All branches must share the **same** next node — here `final_evaluation` — before **END**.
+
+Contrast with cramming three rubrics into one prompt, or with **sequential-workflow** where steps never overlap in time.
+
+---
+
+## 2. Graph
 
 ```text
         ┌── evaluate_language ──┐
@@ -26,19 +32,37 @@ START ──┼── evaluate_analysis ──┼──► final_evaluation ─�
         └── evaluate_thought ───┘
 ```
 
-| Phase | Nodes | What happens |
-|-------|--------|----------------|
-| Fan-out | `evaluate_language`, `evaluate_analysis`, `evaluate_thought` | Each calls the LLM with a rubric-specific prompt; returns feedback + one integer score |
-| Merge scores | (channel reducer) | `individual_scores` uses an **appender** list—three parallel writes become `[8, 7, 9]` etc. |
-| Join | `final_evaluation` | Summarizes the three feedback strings; sets `avg_score` |
-
-LangGraph4j builds a `ParallelNode` when multiple `addEdge(START, …)` targets exist; every branch must share the **same** next node (`final_evaluation`).
+| Wave | Nodes | State updated |
+|------|--------|----------------|
+| Parallel | `evaluate_language`, `evaluate_analysis`, `evaluate_thought` | Per-rubric feedback + `language_score`, `analysis_score`, `clarity_score` |
+| Join | `final_evaluation` | `overall_feedback`, `avg_score` |
 
 ---
 
-## State and API
+## 3. Run path (matches the UI)
 
-**Request**
+| UI section | Meaning |
+|------------|---------|
+| **Final outcome** | `overallFeedback` — synthesized summary |
+| **Meta** | `avgScore` and per-rubric scores |
+| **How we got here** | `steps[]` table |
+
+**Timeline rows (API `steps`)**
+
+| Step | Phase | Node | Score | Meaning |
+|------|--------|------|-------|---------|
+| 1 | parallel | `evaluate_language` | 0–10 | Language quality feedback |
+| 2 | parallel | `evaluate_analysis` | 0–10 | Depth of analysis |
+| 3 | parallel | `evaluate_thought` | 0–10 | Clarity of thought |
+| 4 | join | `final_evaluation` | — | Summary + average formula |
+
+Steps 1–3 share the same graph wave (concurrent). Step 4 runs after all three complete.
+
+---
+
+## 4. API
+
+### Request
 
 ```http
 POST /api/essay/run
@@ -47,38 +71,64 @@ Content-Type: application/json
 { "essay": "Your essay text…" }
 ```
 
-**Response**
+### Response fields
 
-| Field | Meaning |
-|-------|---------|
-| `languageFeedback`, `analysisFeedback`, `clarityFeedback` | Per-rubric narrative feedback |
-| `individualScores` | Three scores (0–10), order reflects merge not rubric order |
-| `avgScore` | Mean of `individualScores` |
-| `overallFeedback` | LLM summary across the three critiques |
+| Field | Description |
+|-------|-------------|
+| `essay` | Echo of input |
+| `languageFeedback`, `analysisFeedback`, `clarityFeedback` | Per-rubric text |
+| `languageScore`, `analysisScore`, `clarityScore` | Stable scores (not merge order) |
+| `individualScores` | `[language, analysis, clarity]` |
+| `avgScore` | Mean of the three scores |
+| `overallFeedback` | Join-node summary |
+| `steps` | UI timeline (see section 3) |
 
-**Mock mode (default)** uses fixed scores 8, 7, 9 and stub feedback. **Live OpenAI** requires `OPENAI_API_KEY` and `LLM_MOCK=false` (`env.example`).
+### Mock mode
+
+Default scores **8, 7, 9** → average **8.0** with stub feedback. Live: `OPENAI_API_KEY` + `LLM_MOCK=false` (`env.example`).
 
 ---
 
-## Compared to “parallel in one method”
+## 5. Configuration
 
-You could run three `CompletableFuture` calls inside a single service method. The graph version keeps **rubric boundaries** visible and uses the same parallel/join semantics as larger orchestrations. See **travel-agent** (8080) for an alternative pattern: parallel I/O inside one node instead of graph fan-out.
+| Setting | Default |
+|---------|---------|
+| `server.port` | `8083` |
+| `app.llm.mock` | `true` |
 
 ---
 
-## Run and test
+## 6. Run and test
 
 ```bash
+cd parallel-workflow
 mvn spring-boot:run
 ```
-
-| Resource | URL |
-|----------|-----|
-| UI | http://localhost:8083/ |
-| API | `POST /api/essay/run` |
 
 ```bash
 mvn test
 ```
 
+---
+
+## 7. Code map
+
+| Area | Role |
+|------|------|
+| `workflow/essay/EssayGraphFactory.java` | Parallel + join edges |
+| `workflow/essay/EssayState.java` | Rubric fields + appender list |
+| `workflow/ParallelWorkflowService.java` | Builds `steps` for UI |
+| `llm/EssayLlmClient.java` | Rubric + summary prompts |
+
 Details: [LEARNING.md](LEARNING.md).
+
+---
+
+## 8. Sibling workflow demos
+
+| Application | Port | Pattern |
+|-------------|------|---------|
+| sequential-workflow | 8082 | Linear chain |
+| iterative-workflow | 8081 | Critic loop |
+| **parallel-workflow** | 8083 | Parallel + join (this app) |
+| conditional-workflow | 8084 | Router after classify |

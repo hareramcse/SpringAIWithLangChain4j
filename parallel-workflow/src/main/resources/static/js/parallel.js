@@ -4,7 +4,7 @@
 	$("runBtn")?.addEventListener("click", async () => {
 		const essay = $("essay")?.value?.trim();
 		const err = $("error");
-		const out = $("out");
+		const panel = $("resultPanel");
 		if (err) {
 			err.classList.add("hidden");
 			err.textContent = "";
@@ -27,20 +27,20 @@
 			if (!res.ok) {
 				throw new Error(body.message || body.error || res.statusText);
 			}
-			out.textContent =
-				"Scores: " +
-				(body.individualScores || []).join(", ") +
-				" · Average: " +
-				body.avgScore +
-				"\n\n--- Overall ---\n" +
-				(body.overallFeedback || "") +
-				"\n\n--- Language ---\n" +
-				(body.languageFeedback || "") +
-				"\n\n--- Analysis ---\n" +
-				(body.analysisFeedback || "") +
-				"\n\n--- Clarity ---\n" +
-				(body.clarityFeedback || "");
-			out.classList.remove("hidden");
+			$("finalSummary").textContent = body.overallFeedback || "";
+			const scores = [
+				body.languageScore != null ? "language " + body.languageScore : null,
+				body.analysisScore != null ? "analysis " + body.analysisScore : null,
+				body.clarityScore != null ? "clarity " + body.clarityScore : null,
+			]
+				.filter(Boolean)
+				.join(" · ");
+			$("meta").textContent =
+				"Average score: " +
+				(body.avgScore != null ? body.avgScore : "—") +
+				(scores ? " (" + scores + ")" : "");
+			renderSteps(body);
+			panel?.classList.remove("hidden");
 		} catch (e) {
 			if (err) {
 				err.textContent = e.message || String(e);
@@ -50,4 +50,44 @@
 			$("runBtn").disabled = false;
 		}
 	});
+
+	function renderSteps(body) {
+		const el = $("steps");
+		if (!el) return;
+		const steps = body.steps || [];
+		if (!steps.length) {
+			el.innerHTML = "<p>No steps recorded.</p>";
+			return;
+		}
+		let html =
+			'<table class="rounds"><thead><tr><th>Step</th><th>Phase</th><th>Graph node</th><th>Score</th><th>Detail</th></tr></thead><tbody>';
+		for (const s of steps) {
+			const phaseLabel = s.phase === "parallel" ? "Parallel" : "Join";
+			const phaseCls = s.phase === "parallel" ? "phase--parallel" : "phase--join";
+			html +=
+				"<tr><td>" +
+				s.step +
+				'</td><td class="' +
+				phaseCls +
+				'">' +
+				escapeHtml(phaseLabel) +
+				"</td><td><code>" +
+				escapeHtml(s.graphNode || "") +
+				"</code></td><td>" +
+				(s.score != null ? escapeHtml(String(s.score)) : "—") +
+				"</td><td>" +
+				escapeHtml(s.detail || s.title || "—") +
+				"</td></tr>";
+		}
+		html += "</tbody></table>";
+		el.innerHTML = html;
+	}
+
+	function escapeHtml(s) {
+		return String(s)
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/>/g, "&gt;")
+			.replace(/"/g, "&quot;");
+	}
 })();

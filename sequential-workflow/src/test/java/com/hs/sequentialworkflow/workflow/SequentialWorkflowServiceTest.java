@@ -22,5 +22,7 @@ class SequentialWorkflowServiceTest {
 		assertThat(result.title()).isEqualTo("Agentic AI");
 		assertThat(result.outline()).contains("Introduction");
 		assertThat(result.content()).contains("Agentic AI");
+		assertThat(result.steps()).hasSize(2);
+		assertThat(result.steps().get(1).graphNode()).isEqualTo("create_blog");
 	}
 }

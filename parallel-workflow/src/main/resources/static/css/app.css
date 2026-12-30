@@ -1,3 +1,8 @@
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
 :root {
 	font-family: system-ui, sans-serif;
 	line-height: 1.5;
@@ -8,6 +13,11 @@ body {
 	max-width: 52rem;
 	margin: 0 auto;
 	padding: 1.5rem;
+	overflow-x: hidden;
+}
+main {
+	max-width: 100%;
+	min-width: 0;
 }
 header h1 {
 	margin: 0 0 0.25rem;
@@ -60,4 +70,66 @@ button {
 }
 .hidden {
 	display: none !important;
+}
+pre {
+	display: block;
+	width: 100%;
+	max-width: 100%;
+	margin: 0;
+	white-space: pre-wrap;
+	word-break: break-word;
+	overflow-wrap: anywhere;
+	background: #f0f2f5;
+	padding: 0.75rem;
+	border-radius: 6px;
+	font-size: 0.9rem;
+	overflow-x: auto;
+}
+.meta {
+	color: #555;
+	font-size: 0.9rem;
+	margin: 0.5rem 0 1rem;
+}
+#steps {
+	max-width: 100%;
+	overflow-x: auto;
+}
+.rounds {
+	width: 100%;
+	max-width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+	table-layout: fixed;
+}
+.rounds th,
+.rounds td {
+	border: 1px solid #ddd;
+	padding: 0.5rem;
+	vertical-align: top;
+	text-align: left;
+	word-break: break-word;
+	overflow-wrap: anywhere;
+}
+.rounds th {
+	background: #f0f2f5;
+}
+.rounds th:nth-child(1),
+.rounds td:nth-child(1) {
+	width: 2.75rem;
+}
+.rounds th:nth-child(2),
+.rounds td:nth-child(2) {
+	width: 5.5rem;
+}
+.rounds th:nth-child(4),
+.rounds td:nth-child(4) {
+	width: 3.25rem;
+}
+.phase--parallel {
+	color: #0b5cab;
+	font-weight: 600;
+}
+.phase--join {
+	color: #0d6b0d;
+	font-weight: 600;
 }

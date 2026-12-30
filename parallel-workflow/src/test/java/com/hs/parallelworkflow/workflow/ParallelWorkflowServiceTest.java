@@ -19,9 +19,14 @@ class ParallelWorkflowServiceTest {
 	@Test
 	void essayParallelCriticsMergeScores() throws Exception {
 		var result = workflowService.runEssay(new EssayRunRequest("Short sample essay about AI policy in Europe."));
-		assertThat(result.individualScores()).hasSize(3);
+		assertThat(result.individualScores()).containsExactly(8, 7, 9);
+		assertThat(result.languageScore()).isEqualTo(8);
+		assertThat(result.analysisScore()).isEqualTo(7);
+		assertThat(result.clarityScore()).isEqualTo(9);
 		assertThat(result.avgScore()).isEqualTo(8.0);
 		assertThat(result.overallFeedback()).isNotBlank();
-		assertThat(result.languageFeedback()).contains("Mock language");
+		assertThat(result.steps()).hasSize(4);
+		assertThat(result.steps().get(3).phase()).isEqualTo("join");
+		assertThat(result.steps().get(0).graphNode()).isEqualTo("evaluate_language");
 	}
 }
