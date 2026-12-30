@@ -18,11 +18,6 @@ public class OpenAiSequentialLlmClient implements SequentialLlmClient {
 	}
 
 	@Override
-	public String answerQuestion(String question) {
-		return chat("Answer the following question:\n" + question);
-	}
-
-	@Override
 	public String createOutline(String title) {
 		return chat("Generate a detailed outline for a blog on the topic - " + title);
 	}

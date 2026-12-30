@@ -3,36 +3,20 @@
 <head>
 	<meta charset="UTF-8"/>
 	<meta name="viewport" content="width=device-width, initial-scale=1"/>
-	<title>Sequential workflows</title>
+	<title>Blog prompt chaining</title>
 	<link rel="stylesheet" th:href="@{/css/app.css}" href="/css/app.css"/>
 </head>
 <body>
 <header>
-	<h1>Sequential workflows</h1>
-	<p>Three linear LangGraph4j workflows — temperature, Q&amp;A, and prompt chaining</p>
+	<h1>Sequential workflow — blog chaining</h1>
+	<p>Outline first, then full article — two LLM steps in a fixed order</p>
 </header>
 <main>
 	<section class="panel">
-		<h2>1 — Temperature conversion</h2>
-		<p class="hint">Pure Java nodes: <code>convert_temp → label_weather</code></p>
-		<label for="celsius">Celsius</label>
-		<input id="celsius" type="number" step="0.1" value="25"/>
-		<button type="button" data-run="temperature">Run</button>
-		<pre class="out hidden" id="out-temperature"></pre>
-	</section>
-	<section class="panel">
-		<h2>2 — Simple QA (one LLM node)</h2>
-		<label for="question">Question</label>
-		<input id="question" type="text" value="Who created Python?" maxlength="500"/>
-		<button type="button" data-run="qa">Run</button>
-		<pre class="out hidden" id="out-qa"></pre>
-	</section>
-	<section class="panel">
-		<h2>3 — Prompt chaining (outline → blog)</h2>
 		<label for="title">Blog title</label>
 		<input id="title" type="text" value="The future of agentic AI" maxlength="200"/>
-		<button type="button" data-run="blog">Run</button>
-		<pre class="out hidden" id="out-blog"></pre>
+		<button type="button" id="runBtn">Run workflow</button>
+		<pre class="out hidden" id="out"></pre>
 	</section>
 	<p class="error hidden" id="error"></p>
 </main>

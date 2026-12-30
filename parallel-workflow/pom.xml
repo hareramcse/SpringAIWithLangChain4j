@@ -12,7 +12,7 @@
 	<artifactId>parallel-workflow</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>parallel-workflow</name>
-	<description>Parallel LangGraph4j fan-out and join — employee analytics and essay review</description>
+	<description>Parallel LangGraph4j — essay review with three concurrent critics</description>
 	<properties>
 		<java.version>21</java.version>
 		<langgraph4j.version>1.9.15</langgraph4j.version>

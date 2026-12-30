@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 
-import com.hs.parallelworkflow.api.dto.EmployeeRunRequest;
 import com.hs.parallelworkflow.api.dto.EssayRunRequest;
 
 @SpringBootTest
@@ -16,15 +15,6 @@ class ParallelWorkflowServiceTest {
 
 	@Autowired
 	ParallelWorkflowService workflowService;
-
-	@Test
-	void employeeParallelBranchesJoinInSummary() throws Exception {
-		var result = workflowService.runEmployee(new EmployeeRunRequest("Bappy", 50000, 220, 7));
-		assertThat(result.yearlySalary()).isEqualTo(600_000);
-		assertThat(result.bonusAmount()).isEqualTo(100_000);
-		assertThat(result.projectStatus()).isEqualTo("Excellent");
-		assertThat(result.summary()).contains("Bappy").contains("Excellent");
-	}
 
 	@Test
 	void essayParallelCriticsMergeScores() throws Exception {

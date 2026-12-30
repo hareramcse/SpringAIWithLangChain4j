@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="UTF-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title>Content moderation</title>
+	<link rel="stylesheet" th:href="@{/css/app.css}" href="/css/app.css"/>
+</head>
+<body>
+<header>
+	<h1>Conditional workflow — content moderation</h1>
+	<p>Classify a post, then route to publish, human review, or automatic rejection</p>
+</header>
+<main>
+	<section class="panel">
+		<label for="post">Post content</label>
+		<input id="post" type="text" value="Check out this amazing new product!"/>
+		<label for="reputation">User reputation</label>
+		<select id="reputation">
+			<option value="new_user" selected>new_user</option>
+			<option value="trusted">trusted</option>
+		</select>
+		<button type="button" id="runBtn">Run workflow</button>
+		<pre class="out hidden" id="out"></pre>
+	</section>
+	<p class="error hidden" id="error"></p>
+</main>
+<script th:src="@{/js/conditional.js}" src="/js/conditional.js"></script>
+</body>
+</html>

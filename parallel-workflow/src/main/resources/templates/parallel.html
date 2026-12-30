@@ -3,36 +3,20 @@
 <head>
 	<meta charset="UTF-8"/>
 	<meta name="viewport" content="width=device-width, initial-scale=1"/>
-	<title>Parallel workflows</title>
+	<title>Parallel essay review</title>
 	<link rel="stylesheet" th:href="@{/css/app.css}" href="/css/app.css"/>
 </head>
 <body>
 <header>
-	<h1>Parallel workflows</h1>
-	<p>Fan-out from START, join before the final step — LangGraph4j <code>ParallelNode</code></p>
+	<h1>Parallel workflow — essay review</h1>
+	<p>Three critics run at once; then one combined summary and average score</p>
 </header>
 <main>
 	<section class="panel">
-		<h2>Employee analytics</h2>
-		<p class="hint">Three Java branches run in parallel, then one summary node.</p>
-		<label for="empName">Employee name</label>
-		<input id="empName" type="text" value="Bappy"/>
-		<label for="monthly">Monthly salary</label>
-		<input id="monthly" type="number" value="50000"/>
-		<label for="workingDays">Working days</label>
-		<input id="workingDays" type="number" value="220"/>
-		<label for="projects">Completed projects</label>
-		<input id="projects" type="number" value="7"/>
-		<button type="button" data-run="employee">Run</button>
-		<pre class="out hidden" id="out-employee"></pre>
-	</section>
-	<section class="panel">
-		<h2>Essay review</h2>
-		<p class="hint">Three LLM critics in parallel, then overall summary and average score.</p>
 		<label for="essay">Essay text</label>
-		<textarea id="essay" rows="8">Europe in the Age of AI outlines how the EU balances regulation, innovation, and public values as AI adoption accelerates.</textarea>
-		<button type="button" data-run="essay">Run</button>
-		<pre class="out hidden" id="out-essay"></pre>
+		<textarea id="essay" rows="10">Europe in the Age of AI outlines how the EU balances regulation, innovation, and democratic values as adoption accelerates.</textarea>
+		<button type="button" id="runBtn">Run workflow</button>
+		<pre class="out hidden" id="out"></pre>
 	</section>
 	<p class="error hidden" id="error"></p>
 </main>

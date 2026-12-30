@@ -8,11 +8,6 @@ import org.springframework.stereotype.Component;
 public class MockSequentialLlmClient implements SequentialLlmClient {
 
 	@Override
-	public String answerQuestion(String question) {
-		return "Mock answer: Guido van Rossum created Python. (Question was: " + question + ")";
-	}
-
-	@Override
 	public String createOutline(String title) {
 		return """
 				1. Introduction — %s

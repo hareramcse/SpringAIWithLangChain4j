@@ -8,14 +8,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.hs.parallelworkflow.api.dto.EmployeeRunRequest;
-import com.hs.parallelworkflow.api.dto.EmployeeRunResponse;
 import com.hs.parallelworkflow.api.dto.EssayRunRequest;
 import com.hs.parallelworkflow.api.dto.EssayRunResponse;
 import com.hs.parallelworkflow.workflow.ParallelWorkflowService;
 
 @RestController
-@RequestMapping("/api/workflows")
+@RequestMapping("/api/essay")
 public class ParallelWorkflowController {
 
 	private final ParallelWorkflowService workflowService;
@@ -24,15 +22,9 @@ public class ParallelWorkflowController {
 		this.workflowService = workflowService;
 	}
 
-	@PostMapping("/employee")
+	@PostMapping("/run")
 	@ResponseStatus(HttpStatus.CREATED)
-	public EmployeeRunResponse employee(@RequestBody EmployeeRunRequest request) throws GraphStateException {
-		return workflowService.runEmployee(request);
-	}
-
-	@PostMapping("/essay")
-	@ResponseStatus(HttpStatus.CREATED)
-	public EssayRunResponse essay(@RequestBody EssayRunRequest request) throws GraphStateException {
+	public EssayRunResponse run(@RequestBody EssayRunRequest request) throws GraphStateException {
 		return workflowService.runEssay(request);
 	}
 }

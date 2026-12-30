@@ -10,14 +10,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.hs.sequentialworkflow.api.dto.BlogRunRequest;
 import com.hs.sequentialworkflow.api.dto.BlogRunResponse;
-import com.hs.sequentialworkflow.api.dto.QaRunRequest;
-import com.hs.sequentialworkflow.api.dto.QaRunResponse;
-import com.hs.sequentialworkflow.api.dto.TemperatureRunRequest;
-import com.hs.sequentialworkflow.api.dto.TemperatureRunResponse;
 import com.hs.sequentialworkflow.workflow.SequentialWorkflowService;
 
 @RestController
-@RequestMapping("/api/workflows")
+@RequestMapping("/api/blog")
 public class SequentialWorkflowController {
 
 	private final SequentialWorkflowService workflowService;
@@ -26,21 +22,9 @@ public class SequentialWorkflowController {
 		this.workflowService = workflowService;
 	}
 
-	@PostMapping("/temperature")
+	@PostMapping("/run")
 	@ResponseStatus(HttpStatus.CREATED)
-	public TemperatureRunResponse temperature(@RequestBody TemperatureRunRequest request) throws GraphStateException {
-		return workflowService.runTemperature(request.tempCelsius());
-	}
-
-	@PostMapping("/qa")
-	@ResponseStatus(HttpStatus.CREATED)
-	public QaRunResponse qa(@RequestBody QaRunRequest request) throws GraphStateException {
-		return workflowService.runQa(request.question());
-	}
-
-	@PostMapping("/blog")
-	@ResponseStatus(HttpStatus.CREATED)
-	public BlogRunResponse blog(@RequestBody BlogRunRequest request) throws GraphStateException {
-		return workflowService.runBlog(request.title());
+	public BlogRunResponse run(@RequestBody BlogRunRequest request) throws GraphStateException {
+		return workflowService.runBlog(request);
 	}
 }
