@@ -30,7 +30,7 @@ import com.hs.travel_agent.service.TravelAgents;
  * hotel NL (or skip) → search + HITL → invoice quote → final HITL →
  * mock booking + invoice PDF metadata → completed.
  * <p>
- * Nodes named {@code *Approval}, {@code hotelOptIn}, and {@code hotelRequirements} are
+ * Nodes named {@code *Approval} and {@code hotelRequirements} are
  * {@link CompileConfig#interruptBefore} breakpoints: the API resumes the graph after the user acts.
  */
 @Component

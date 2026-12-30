@@ -31,6 +31,6 @@ public class MockWeatherProvider implements WeatherProvider {
 				dateHint + "18°C – 28°C (typical for " + month + ")",
 				"Partly cloudy with mild evenings",
 				BigDecimal.valueOf(22),
-				"Mock weather — set app.integrations.weather=weatherapi and WEATHER_API_KEY for live data.");
+				null);
 	}
 }

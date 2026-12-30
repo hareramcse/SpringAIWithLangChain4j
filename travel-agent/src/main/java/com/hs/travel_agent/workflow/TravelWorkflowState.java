@@ -31,7 +31,6 @@ public class TravelWorkflowState extends AgentState {
 	public static final String SELECTED_HOTEL = "selected_hotel";
 	public static final String FLIGHT_APPROVAL = "flight_approval";
 	public static final String HOTEL_APPROVAL = "hotel_approval";
-	public static final String HOTEL_OPT_IN_APPROVAL = "hotel_opt_in_approval";
 	public static final String HOTEL_REQUIREMENTS_APPROVAL = "hotel_requirements_approval";
 	public static final String HOTEL_WANTED = "hotel_wanted";
 	public static final String FINAL_APPROVAL = "final_approval";
@@ -56,7 +55,6 @@ public class TravelWorkflowState extends AgentState {
 			Map.entry(SELECTED_HOTEL, Channels.bare()),
 			Map.entry(FLIGHT_APPROVAL, Channels.bare()),
 			Map.entry(HOTEL_APPROVAL, Channels.bare()),
-			Map.entry(HOTEL_OPT_IN_APPROVAL, Channels.bare()),
 			Map.entry(HOTEL_REQUIREMENTS_APPROVAL, Channels.bare()),
 			Map.entry(HOTEL_WANTED, Channels.bare()),
 			Map.entry(FINAL_APPROVAL, Channels.bare()),
@@ -130,10 +128,6 @@ public class TravelWorkflowState extends AgentState {
 
 	public HitlDecision hotelApproval() {
 		return hitlDecision(HOTEL_APPROVAL);
-	}
-
-	public HitlDecision hotelOptInApproval() {
-		return hitlDecision(HOTEL_OPT_IN_APPROVAL);
 	}
 
 	public HitlDecision hotelRequirementsApproval() {

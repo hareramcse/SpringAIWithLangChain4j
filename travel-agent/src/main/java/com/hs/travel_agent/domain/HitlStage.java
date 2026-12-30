@@ -2,7 +2,6 @@ package com.hs.travel_agent.domain;
 
 public enum HitlStage {
 	FLIGHT("flight_approval"),
-	HOTEL_OPT_IN("hotel_opt_in_approval"),
 	HOTEL_REQUIREMENTS("hotel_requirements_approval"),
 	HOTEL("hotel_approval"),
 	FINAL_BOOKING("final_approval");

@@ -24,7 +24,7 @@ public class ViewController {
 
 	@GetMapping("/travel/{workflowId}/invoice")
 	public String invoice(@PathVariable String workflowId, Model model) {
-		TravelWorkflowResponse trip = workflowService.invoice(workflowId);
+		TravelWorkflowResponse trip = workflowService.getStatus(workflowId);
 		model.addAttribute("trip", trip);
 		return "invoice";
 	}

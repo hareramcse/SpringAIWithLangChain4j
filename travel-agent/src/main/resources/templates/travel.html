@@ -31,10 +31,6 @@
 		<div class="form-actions">
 			<button type="button" class="btn btn--primary" id="startContinueBtn">Search flights</button>
 		</div>
-		<div class="recent-box" id="recentTrips">
-			<h3 class="recent-box__title">Recent trips</h3>
-			<ul class="recent-list" id="recentList"></ul>
-		</div>
 	</section>
 
 	<section class="panel hidden" id="statusSection">
@@ -44,13 +40,6 @@
 		<div class="advisor-box hidden" id="advisorBlock"></div>
 
 		<div class="workflow-meta">
-			<div id="tripReferenceBlock" class="hidden">
-				<span class="panel__subtitle" style="margin: 0;">Trip reference</span>
-				<div class="panel__subtitle" style="margin: 0.15rem 0 0; font-size: 0.8rem;">
-					For support or resume only — not your airline or hotel confirmation.
-				</div>
-				<div><code id="workflowIdDisplay"></code></div>
-			</div>
 			<div>
 				<span class="panel__subtitle" style="margin: 0;">Status</span>
 				<div><span id="stageDisplay"></span> <span class="badge" id="hitlBadge"></span></div>
@@ -64,7 +53,6 @@
 
 		<h2 class="panel__title" id="hitlTitle">Your trip</h2>
 		<p class="panel__subtitle" id="hitlSubtitle"></p>
-		<p class="hitl-guidance hidden" id="hitlGuidance"></p>
 		<p class="hitl-interpretation hidden" id="hitlInterpretation"></p>
 
 		<div class="hitl-nl hidden" id="hitlNlBlock">
@@ -83,6 +71,6 @@
 	</section>
 </main>
 
-<script th:src="@{/js/travel.js(v=20251230f)}" src="/js/travel.js?v=20251230f"></script>
+<script th:src="@{/js/travel.js(v=20251230i)}" src="/js/travel.js?v=20251230i"></script>
 </body>
 </html>

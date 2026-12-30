@@ -4,19 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 
-import com.hs.travel_agent.api.dto.HotelRequirementsRequest;
 import com.hs.travel_agent.api.dto.TravelStartRequest;
+import com.hs.travel_agent.api.dto.TravelStepRequest;
 import com.hs.travel_agent.api.dto.TravelWorkflowResponse;
 import com.hs.travel_agent.domain.HitlStage;
 import com.hs.travel_agent.domain.TravelClass;
 import com.hs.travel_agent.domain.WorkflowStage;
+import com.hs.travel_agent.support.TravelSpringBootTestBase;
 
-@SpringBootTest
-@ActiveProfiles("test")
-class TravelWorkflowServiceTest {
+class TravelWorkflowServiceTest extends TravelSpringBootTestBase {
 
 	@Autowired
 	TravelWorkflowService workflowService;
@@ -40,20 +37,29 @@ class TravelWorkflowServiceTest {
 
 		String workflowId = started.workflowId();
 		String flightId = started.flightOptions().getFirst().flightId();
-		assertThat(workflowService.approveFlight(workflowId, flightId).pendingHitl()).isEqualTo(HitlStage.HOTEL_REQUIREMENTS);
-		TravelWorkflowResponse afterHotelNl = workflowService.submitHotelRequirements(
-				workflowId, new HotelRequirementsRequest("4 star hotel under 20000"));
+
+		assertThat(step(workflowId, "SELECT_FLIGHT", flightId, null, null).pendingHitl())
+				.isEqualTo(HitlStage.HOTEL_REQUIREMENTS);
+
+		TravelWorkflowResponse afterHotelNl = step(
+				workflowId, "HOTEL_SEARCH", null, null, "4 star hotel under 20000");
 		assertThat(afterHotelNl.pendingHitl()).isEqualTo(HitlStage.HOTEL);
 		assertThat(afterHotelNl.hotelOptions()).isNotEmpty();
 
 		var hotel = afterHotelNl.hotelOptions().getFirst();
-		assertThat(workflowService.approveHotel(workflowId, hotel.hotelId(), hotel.roomType()).pendingHitl())
+		assertThat(step(workflowId, "SELECT_HOTEL", null, hotel.hotelId(), null).pendingHitl())
 				.isEqualTo(HitlStage.FINAL_BOOKING);
 
-		TravelWorkflowResponse completed = workflowService.approveBooking(workflowId);
+		TravelWorkflowResponse completed = step(workflowId, "PAY", null, null, null);
 		assertThat(completed.stage()).isEqualTo(WorkflowStage.COMPLETED);
 		assertThat(completed.finalInvoice()).isNotNull();
 		assertThat(completed.bookingReferences().flightBooked()).isTrue();
 		assertThat(completed.bookingReferences().hotelBooked()).isTrue();
+	}
+
+	private TravelWorkflowResponse step(
+			String workflowId, String action, String flightId, String hotelId, String message) {
+		return workflowService.step(
+				workflowId, new TravelStepRequest(action, flightId, hotelId, null, message, null));
 	}
 }

@@ -29,7 +29,6 @@ public record TravelWorkflowResponse(
 		InvoiceDetails finalInvoice,
 		BookingReferences bookingReferences,
 		String advisorNotes,
-		String stepGuidance,
 		String stepSummary,
 		String flightIndicativeNote,
 		Boolean hotelWanted,
@@ -56,24 +55,10 @@ public record TravelWorkflowResponse(
 				state.finalInvoice(),
 				state.bookingReferences(),
 				advisorNotes(state.requirements(), state.weather(), flights, hotels),
-				stepGuidance(state.pendingHitl()),
 				state.stepSummary(),
 				state.flightIndicativeNote(),
 				state.hotelWanted(),
 				state.tripNotes());
-	}
-
-	private static String stepGuidance(HitlStage stage) {
-		if (stage == null) {
-			return null;
-		}
-		return switch (stage) {
-			case FLIGHT -> "Select a flight from the results, then confirm booking.";
-			case HOTEL_OPT_IN, HOTEL_REQUIREMENTS ->
-					"Describe hotel preferences in natural language, or skip if you do not need a hotel.";
-			case HOTEL -> "Select a hotel from the results, then confirm booking.";
-			case FINAL_BOOKING -> "Review the invoice, then confirm payment or cancel.";
-		};
 	}
 
 	private static String advisorNotes(

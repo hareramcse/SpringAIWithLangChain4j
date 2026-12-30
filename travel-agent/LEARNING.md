@@ -20,8 +20,8 @@ Graph nodes (see §2)  →  TravelAgents  →  Flight / Weather / Hotel / Invoic
 interruptBefore (HITL)  →  graph pauses  →  JSON response with pendingHitl
         │
         ▼
-POST …/flight/approve  →  TravelWorkflowService.resume  →  graph continues
-        … hotel steps …
+POST /api/travel/{id}/step  →  TravelWorkflowService.step  →  graph continues
+        │
         ▼
 COMPLETED  →  final invoice in state; checkpoint + HITL row updated in Postgres
 ```
@@ -32,8 +32,8 @@ COMPLETED  →  final invoice in state; checkpoint + HITL row updated in Postgre
 |------|------|------|
 | 1 | `workflow/TravelWorkflowState.java` | All keys the graph reads/writes (`AgentState` + `Channels`) |
 | 2 | `workflow/TravelWorkflowGraphFactory.java` | `StateGraph`: nodes, edges, `interruptBefore` for each human step |
-| 3 | `config/LangGraphCheckpointConfig.java` | `PostgresSaverV2` — state survives restarts |
-| 4 | `workflow/TravelWorkflowService.java` | `graph.invokeSync`, `updateState`, resume after approve |
+| 3 | `config/LangGraphCheckpointConfig.java` + `DataSourceSupport` | Postgres URL → `PostgresSaverV2`; else `MemorySaver` (no Spring `@Profile`) |
+| 4 | `workflow/TravelWorkflowService.java` | `start` / `getStatus` / `step` — graph `invokeSync` + `updateState` on resume |
 
 **HITL breakpoints** (graph stops *before* the node runs; user input is merged via `updateState` + resume):
 
@@ -104,12 +104,25 @@ app:
 
 Set keys in `.env`: `AVIATIONSTACK_API_KEY`, `TAVILY_API_KEY`, `WEATHER_API_KEY`. Restart.
 
-## 8. REST map (minimal)
+## 8. REST map (three routes only)
 
-| Action | Endpoint |
-|--------|----------|
-| Start | `POST /api/travel/start` `{ "tripNotes": "…" }` |
-| Status | `GET /api/travel/{id}` |
-| Approve flight / hotel / booking | `POST …/flight/approve`, `…/hotel/requirements`, `…/hotel/skip`, `…/hotel/approve`, `…/booking/approve` |
+| Route | Purpose |
+|-------|---------|
+| `POST /api/travel/start` | `{ "tripNotes": "…" }` — parse NL, start LangGraph |
+| `GET /api/travel/{workflowId}` | Poll workflow state (`pendingHitl`, options, invoice) |
+| `POST /api/travel/{workflowId}/step` | One body for every human action — see table below |
+
+**`step` actions** (`action` field, upper case):
+
+| `action` | When (`pendingHitl`) | Extra JSON fields |
+|----------|----------------------|-------------------|
+| `SELECT_FLIGHT` | `FLIGHT` | `flightId` |
+| `HOTEL_SEARCH` | `HOTEL_REQUIREMENTS` | `message` (NL hotel prefs) |
+| `SKIP_HOTEL` | `HOTEL_REQUIREMENTS` | — |
+| `SELECT_HOTEL` | `HOTEL` | `hotelId`, optional `roomType` |
+| `PAY` | `FINAL_BOOKING` | — |
+| `CANCEL` | any HITL step | optional `reason` |
+
+Thymeleaf UI (`/`) calls only these three APIs. Printable invoice: `GET /travel/{id}/invoice` (page, not JSON).
 
 More detail: `HELP.md`.

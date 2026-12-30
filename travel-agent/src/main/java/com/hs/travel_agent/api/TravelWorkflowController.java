@@ -1,7 +1,5 @@
 package com.hs.travel_agent.api;
 
-import java.util.List;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -11,15 +9,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.hs.travel_agent.api.dto.FlightApprovalRequest;
-import com.hs.travel_agent.api.dto.HotelApprovalRequest;
-import com.hs.travel_agent.api.dto.HotelRequirementsRequest;
-import com.hs.travel_agent.api.dto.RejectRequest;
 import com.hs.travel_agent.api.dto.StartTripRequest;
+import com.hs.travel_agent.api.dto.TravelStepRequest;
 import com.hs.travel_agent.api.dto.TravelWorkflowResponse;
-import com.hs.travel_agent.api.dto.WorkflowListItem;
 import com.hs.travel_agent.workflow.TravelWorkflowService;
 
+/**
+ * Minimal REST surface for the learning demo:
+ * start → poll status → step (all HITL actions).
+ */
 @RestController
 @RequestMapping("/api/travel")
 public class TravelWorkflowController {
@@ -30,11 +28,6 @@ public class TravelWorkflowController {
 		this.workflowService = workflowService;
 	}
 
-	@GetMapping("/recent")
-	public List<WorkflowListItem> recent() {
-		return workflowService.listRecent(15);
-	}
-
 	@PostMapping("/start")
 	@ResponseStatus(HttpStatus.CREATED)
 	public TravelWorkflowResponse start(@RequestBody StartTripRequest request) {
@@ -42,61 +35,15 @@ public class TravelWorkflowController {
 		return workflowService.startFromNotes(notes);
 	}
 
-	@PostMapping("/{workflowId}/research")
-	public TravelWorkflowResponse research(
-			@PathVariable String workflowId,
-			@RequestBody StartTripRequest request) {
-		String notes = request != null ? request.tripNotes() : null;
-		return workflowService.researchFromNotes(workflowId, notes);
-	}
-
 	@GetMapping("/{workflowId}")
 	public TravelWorkflowResponse status(@PathVariable String workflowId) {
 		return workflowService.getStatus(workflowId);
 	}
 
-	@PostMapping("/{workflowId}/flight/approve")
-	public TravelWorkflowResponse approveFlight(
+	@PostMapping("/{workflowId}/step")
+	public TravelWorkflowResponse step(
 			@PathVariable String workflowId,
-			@RequestBody FlightApprovalRequest request) {
-		return workflowService.approveFlight(workflowId, request.flightId());
+			@RequestBody TravelStepRequest request) {
+		return workflowService.step(workflowId, request);
 	}
-
-	@PostMapping("/{workflowId}/hotel/skip")
-	public TravelWorkflowResponse skipHotel(@PathVariable String workflowId) {
-		return workflowService.skipHotel(workflowId);
-	}
-
-	@PostMapping("/{workflowId}/hotel/requirements")
-	public TravelWorkflowResponse hotelRequirements(
-			@PathVariable String workflowId,
-			@RequestBody HotelRequirementsRequest request) {
-		return workflowService.submitHotelRequirements(workflowId, request);
-	}
-
-	@PostMapping("/{workflowId}/hotel/approve")
-	public TravelWorkflowResponse approveHotel(
-			@PathVariable String workflowId,
-			@RequestBody HotelApprovalRequest request) {
-		return workflowService.approveHotel(workflowId, request.hotelId(), request.roomType());
-	}
-
-	@PostMapping("/{workflowId}/booking/approve")
-	public TravelWorkflowResponse approveBooking(@PathVariable String workflowId) {
-		return workflowService.approveBooking(workflowId);
-	}
-
-	@PostMapping("/{workflowId}/back")
-	public TravelWorkflowResponse stepBack(@PathVariable String workflowId) {
-		return workflowService.stepBack(workflowId);
-	}
-
-	@PostMapping("/{workflowId}/cancel")
-	public TravelWorkflowResponse cancel(
-			@PathVariable String workflowId,
-			@RequestBody(required = false) RejectRequest request) {
-		String reason = request != null ? request.reason() : null;
-		return workflowService.cancel(workflowId, reason);
-	}
-
 }

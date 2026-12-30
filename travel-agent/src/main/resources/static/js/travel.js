@@ -98,6 +98,15 @@
 		el.classList.toggle("alert--error", !!isError);
 	}
 
+	function travelStep(action, extra) {
+		const payload = Object.assign({ action: action }, extra || {});
+		return api("/api/travel/" + workflowId + "/step", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(payload),
+		});
+	}
+
 	async function api(path, opts) {
 		const res = await fetch(path, opts);
 		const text = await res.text();
@@ -267,24 +276,6 @@
 		return el ? el.value : null;
 	}
 
-	function backButtonHtml() {
-		return '<button type="button" class="btn btn--secondary" id="stepBackBtn">Back</button>';
-	}
-
-	function showEditTripSearch(data) {
-		if (!data) return;
-		workflowId = data.workflowId;
-		setBusy(false);
-		if (data.tripNotes && $("tripNotes")) {
-			$("tripNotes").value = data.tripNotes;
-		}
-		$("statusSection")?.classList.add("hidden");
-		$("startSection")?.classList.remove("hidden");
-		const btn = $("startContinueBtn");
-		if (btn) btn.textContent = "Search flights";
-		showToast(null);
-	}
-
 	function goToStartSearch() {
 		workflowId = null;
 		currentStage = null;
@@ -301,26 +292,6 @@
 			qb.classList.add("hidden");
 			qb.innerHTML = "";
 		}
-	}
-
-	function cancelAndRestart() {
-		if (!workflowId) {
-			goToStartSearch();
-			return Promise.resolve();
-		}
-		return api("/api/travel/" + workflowId + "/cancel", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ reason: "User went back to search" }),
-		}).then(() => {
-			goToStartSearch();
-			loadRecentTrips();
-		});
-	}
-
-	function wireBack(handler) {
-		const btn = $("stepBackBtn");
-		if (btn) btn.onclick = handler;
 	}
 
 	function renderInvoiceSummary(q, opts) {
@@ -433,41 +404,27 @@
 				data.flightIndicativeNote || null
 			);
 			actions.innerHTML =
-				backButtonHtml() +
 				(data.flightOptions?.length
 					? '<button type="button" class="btn btn--primary" id="confirmFlightBtn">Confirm flight</button>'
 					: "") +
 				'<button type="button" class="btn btn--danger" id="cancelTripBtn">Cancel trip</button>';
-			wireBack(() => showEditTripSearch(data));
 			$("confirmFlightBtn")?.addEventListener("click", () => {
 				const id = selectedRadio("flightPick");
 				if (!id) {
 					showToast("Select a flight.", true);
 					return;
 				}
-				runAction(() =>
-					api("/api/travel/" + workflowId + "/flight/approve", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ flightId: id }),
-					})
-				);
+				runAction(() => travelStep("SELECT_FLIGHT", { flightId: id }));
 			});
 			const cancelTripBtn = $("cancelTripBtn");
 			if (cancelTripBtn) {
 				cancelTripBtn.onclick = () =>
-					runAction(() =>
-						api("/api/travel/" + workflowId + "/cancel", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({ reason: "User cancelled" }),
-						})
-					);
+					runAction(() => travelStep("CANCEL", { reason: "User cancelled" }));
 			}
 			return;
 		}
 
-		if (pending === "HOTEL_REQUIREMENTS" || pending === "HOTEL_OPT_IN") {
+		if (pending === "HOTEL_REQUIREMENTS") {
 			const dest = data.requirements?.destinationCity || "your destination";
 			sectionTitle.textContent = "Hotel in " + dest;
 			sectionSub.textContent =
@@ -479,13 +436,12 @@
 				$("hitlMessage").placeholder = "e.g. 4-star hotel under ₹12,000 near city center";
 			}
 			actions.innerHTML =
-				backButtonHtml() +
-				'<button type="button" class="btn btn--secondary" id="hotelSkipBtn">Skip hotel</button>';
-			wireBack(() =>
-				runAction(() => api("/api/travel/" + workflowId + "/back", { method: "POST" }))
+				'<button type="button" class="btn btn--secondary" id="hotelSkipBtn">Skip hotel</button>' +
+				'<button type="button" class="btn btn--danger" id="cancelTripBtn">Cancel trip</button>';
+			$("hotelSkipBtn").onclick = () => runAction(() => travelStep("SKIP_HOTEL"));
+			$("cancelTripBtn")?.addEventListener("click", () =>
+				runAction(() => travelStep("CANCEL", { reason: "User cancelled" }))
 			);
-			$("hotelSkipBtn").onclick = () =>
-				runAction(() => api("/api/travel/" + workflowId + "/hotel/skip", { method: "POST" }));
 			if ($("hitlContinueBtn")) {
 				$("hitlContinueBtn").onclick = () => {
 					const msg = $("hitlMessage")?.value?.trim();
@@ -493,13 +449,7 @@
 						showToast("Describe your hotel or use Skip hotel.", true);
 						return;
 					}
-					runAction(() =>
-						api("/api/travel/" + workflowId + "/hotel/requirements", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({ message: msg }),
-						})
-					);
+					runAction(() => travelStep("HOTEL_SEARCH", { message: msg }));
 				};
 			}
 			return;
@@ -511,38 +461,22 @@
 			choice.classList.remove("hidden");
 			choice.innerHTML = buildHotelResultsTable(data.hotelOptions || []);
 			actions.innerHTML =
-				backButtonHtml() +
 				(data.hotelOptions?.length
 					? '<button type="button" class="btn btn--primary" id="confirmHotelBtn">Confirm hotel</button>'
 					: "") +
 				'<button type="button" class="btn btn--danger" id="cancelTripBtn">Cancel trip</button>';
-			wireBack(() =>
-				runAction(() => api("/api/travel/" + workflowId + "/back", { method: "POST" }))
-			);
 			$("confirmHotelBtn")?.addEventListener("click", () => {
 				const id = selectedRadio("hotelPick");
 				if (!id) {
 					showToast("Select a hotel.", true);
 					return;
 				}
-				runAction(() =>
-					api("/api/travel/" + workflowId + "/hotel/approve", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ hotelId: id, roomType: null }),
-					})
-				);
+				runAction(() => travelStep("SELECT_HOTEL", { hotelId: id, roomType: null }));
 			});
 			const cancelTripBtnHotel = $("cancelTripBtn");
 			if (cancelTripBtnHotel) {
 				cancelTripBtnHotel.onclick = () =>
-					runAction(() =>
-						api("/api/travel/" + workflowId + "/cancel", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({ reason: "User cancelled" }),
-						})
-					);
+					runAction(() => travelStep("CANCEL", { reason: "User cancelled" }));
 			}
 			return;
 		}
@@ -559,30 +493,13 @@
 			});
 			const total = formatInr(data.quotation.totalAmount);
 			actions.innerHTML =
-				backButtonHtml() +
 				'<button type="button" class="btn btn--success" id="confirmBookBtn">Confirm & pay ' +
 				total +
 				"</button>" +
 				'<button type="button" class="btn btn--secondary" id="cancelBookBtn">Cancel</button>';
-			wireBack(() => {
-				if (data.hotelWanted === false) {
-					if (confirm("Go back to change hotel choice? This cancels the current trip.")) {
-						cancelAndRestart();
-					}
-				} else {
-					runAction(() => api("/api/travel/" + workflowId + "/back", { method: "POST" }));
-				}
-			});
-			$("confirmBookBtn").onclick = () =>
-				runAction(() => api("/api/travel/" + workflowId + "/booking/approve", { method: "POST" }));
+			$("confirmBookBtn").onclick = () => runAction(() => travelStep("PAY"));
 			$("cancelBookBtn").onclick = () =>
-				runAction(() =>
-					api("/api/travel/" + workflowId + "/cancel", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ reason: "Cancelled at invoice" }),
-					})
-				);
+				runAction(() => travelStep("CANCEL", { reason: "Cancelled at invoice" }));
 		}
 	}
 
@@ -593,7 +510,6 @@
 		try {
 			const data = await fn();
 			if (data) render(data);
-			loadRecentTrips();
 		} catch (e) {
 			showToast(e.message || String(e), true);
 		} finally {
@@ -607,15 +523,6 @@
 		$("statusSection").classList.remove("hidden");
 		$("startSection").classList.add("hidden");
 
-		const refBlock = $("tripReferenceBlock");
-		const showTripReference =
-			data.stage === "COMPLETED" || (data.selectedFlight && data.pendingHitl !== "FLIGHT");
-		if (refBlock) {
-			refBlock.classList.toggle("hidden", !showTripReference);
-		}
-		if ($("workflowIdDisplay")) {
-			$("workflowIdDisplay").textContent = data.workflowId || "";
-		}
 		$("stageDisplay").textContent = STAGE_LABELS[data.stage] || data.stage;
 
 		const badge = $("hitlBadge");
@@ -646,9 +553,7 @@
 	}
 
 	function renderStepHints(data) {
-		const g = $("hitlGuidance");
 		const i = $("hitlInterpretation");
-		if (g) g.classList.add("hidden");
 		if (i) {
 			if (data.stepSummary && (data.pendingHitl === "HOTEL_REQUIREMENTS" || data.pendingHitl === "HOTEL")) {
 				i.textContent = data.stepSummary;
@@ -742,79 +647,27 @@
 		}
 	}
 
-	async function loadRecentTrips() {
-		const list = $("recentList");
-		if (!list) return;
-		try {
-			const items = await api("/api/travel/recent");
-			list.innerHTML = items.length
-				? items
-						.map((item) => {
-							const resumable =
-								item.resumable !== false && isResumableStage(item.stage);
-							const statusLabel =
-								STAGE_LABELS[item.stage] || item.stage || "Trip";
-							if (!resumable) {
-								return (
-									"<li><span>" +
-									escapeHtml(item.routeLabel) +
-									'</span><span class="badge badge--ok">' +
-									escapeHtml(statusLabel) +
-									"</span></li>"
-								);
-							}
-							return (
-								"<li><span>" +
-								escapeHtml(item.routeLabel) +
-								"</span>" +
-								'<button type="button" class="btn btn--secondary btn--sm" data-resume="' +
-								escapeHtml(item.workflowId) +
-								'">Resume</button></li>'
-							);
-						})
-						.join("")
-				: "<li>No recent trips yet.</li>";
-			list.querySelectorAll("[data-resume]").forEach((btn) => {
-				btn.addEventListener("click", () =>
-					runAction(() => api("/api/travel/" + btn.getAttribute("data-resume")))
-				);
-			});
-		} catch {
-			list.innerHTML = "";
-		}
-	}
-
 	document.addEventListener("DOMContentLoaded", () => {
-		loadRecentTrips();
-
 		$("startContinueBtn")?.addEventListener("click", () => {
 			const msg = $("tripNotes")?.value?.trim();
 			if (!msg) {
 				showToast("Describe your flight request first.", true);
 				return;
 			}
-			const startHidden = $("startSection") && !$("startSection").classList.contains("hidden");
-			const statusHidden = $("statusSection") && $("statusSection").classList.contains("hidden");
-			const body = JSON.stringify({ tripNotes: msg });
-			const opts = {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: body,
-			};
-			if (workflowId && startHidden && statusHidden) {
-				runAction(() => api("/api/travel/" + workflowId + "/research", opts));
-				return;
-			}
-			runAction(() => api("/api/travel/start", opts));
+			runAction(() =>
+				api("/api/travel/start", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ tripNotes: msg }),
+				})
+			);
 		});
 
 		$("newTripBtn")?.addEventListener("click", () => {
 			const inProgress = workflowId && isResumableStage(currentStage);
 			if (inProgress) {
 				if (
-					!confirm(
-						"Start a new trip? Your current booking is not finished — you can resume it from recent trips."
-					)
+					!confirm("Start a new trip? Your current booking is not finished.")
 				) {
 					return;
 				}
