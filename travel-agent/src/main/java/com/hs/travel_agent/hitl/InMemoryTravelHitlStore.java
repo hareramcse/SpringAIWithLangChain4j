@@ -4,16 +4,16 @@ import java.util.Comparator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.hs.travel_agent.api.dto.WorkflowListItem;
-
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 
+import com.hs.travel_agent.api.dto.WorkflowListItem;
 import com.hs.travel_agent.domain.HitlStage;
 import com.hs.travel_agent.domain.WorkflowStage;
 
+/** Tests only — production uses {@link JdbcTravelHitlStore} on PostgreSQL. */
 @Repository
-@ConditionalOnProperty(name = "app.hitl.store", havingValue = "memory")
+@Profile("test")
 public class InMemoryTravelHitlStore implements TravelHitlStore {
 
 	private final Map<String, Entry> store = new ConcurrentHashMap<>();

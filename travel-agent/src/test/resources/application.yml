@@ -12,11 +12,6 @@ app:
     flights: mock
     hotels: mock
     weather: mock
-  langgraph:
-    checkpoint:
-      store: memory
-  hitl:
-    store: memory
   llm:
     enabled: false
 

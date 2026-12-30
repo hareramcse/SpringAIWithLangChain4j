@@ -32,11 +32,6 @@ app:
     weather-api:
       api-key: ${WEATHER_API_KEY:}
       base-url: https://api.weatherapi.com/v1
-  langgraph:
-    checkpoint:
-      store: postgres
-  hitl:
-    store: jdbc
   llm:
     enabled: ${LLM_ENABLED:true}
 

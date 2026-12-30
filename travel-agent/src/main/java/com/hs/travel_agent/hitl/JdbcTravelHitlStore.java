@@ -5,14 +5,14 @@ import java.util.List;
 import com.hs.travel_agent.api.dto.WorkflowListItem;
 import com.hs.travel_agent.domain.WorkflowStage;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import com.hs.travel_agent.domain.HitlStage;
 
 @Repository
-@ConditionalOnProperty(name = "app.hitl.store", havingValue = "jdbc", matchIfMissing = true)
+@Profile("!test")
 public class JdbcTravelHitlStore implements TravelHitlStore {
 
 	private final JdbcTemplate jdbc;

@@ -1,7 +1,11 @@
 package com.hs.travel_agent.service;
 
+import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import com.hs.travel_agent.domain.FlightOption;
@@ -9,7 +13,6 @@ import com.hs.travel_agent.domain.HotelOption;
 import com.hs.travel_agent.domain.InvoiceDetails;
 import com.hs.travel_agent.domain.TravelRequirements;
 import com.hs.travel_agent.domain.WeatherForecast;
-import com.hs.travel_agent.observability.AgentExecutionTracer;
 import com.hs.travel_agent.provider.FlightSearchProvider;
 import com.hs.travel_agent.provider.HotelSearchProvider;
 import com.hs.travel_agent.provider.WeatherProvider;
@@ -17,36 +20,35 @@ import com.hs.travel_agent.provider.WeatherProvider;
 @Component
 public class TravelAgents {
 
+	private static final Logger log = LoggerFactory.getLogger(TravelAgents.class);
+
 	private final FlightSearchProvider flights;
 	private final WeatherProvider weather;
 	private final HotelSearchProvider hotels;
 	private final InvoiceCalculator invoiceCalculator;
-	private final AgentExecutionTracer tracer;
 
 	public TravelAgents(
 			FlightSearchProvider flights,
 			WeatherProvider weather,
 			HotelSearchProvider hotels,
-			InvoiceCalculator invoiceCalculator,
-			AgentExecutionTracer tracer) {
+			InvoiceCalculator invoiceCalculator) {
 		this.flights = flights;
 		this.weather = weather;
 		this.hotels = hotels;
 		this.invoiceCalculator = invoiceCalculator;
-		this.tracer = tracer;
 	}
 
 	public FlightSearchOutcome searchFlightOptions(TravelRequirements req, String workflowId) {
-		return tracer.trace("FlightAgent", workflowId, () -> {
+		return trace("FlightAgent", workflowId, () -> {
 			var raw = flights.search(req);
 			if (raw.isEmpty()) {
 				return FlightSearchOutcome.of(List.of());
 			}
-			var filtered = OptionFilters.flights(raw, req);
+			var filtered = filterFlights(raw, req, true);
 			if (!filtered.isEmpty()) {
 				return FlightSearchOutcome.of(filtered);
 			}
-			var scheduleMatch = OptionFilters.flightsIgnoringBudget(raw, req);
+			var scheduleMatch = filterFlights(raw, req, false);
 			if (flights.indicativeFaresOnly() && !scheduleMatch.isEmpty() && req.maxBudgetInr() != null) {
 				String note = "Found " + raw.size()
 						+ " flight schedule(s), but indicative fares exceed your ₹" + req.maxBudgetInr()
@@ -58,6 +60,43 @@ public class TravelAgents {
 			}
 			throw new IllegalStateException(filterMismatchHint(raw.size(), req));
 		});
+	}
+
+	public WeatherForecast forecast(TravelRequirements req, String workflowId) {
+		return trace("WeatherAgent", workflowId, () -> weather.forecast(req));
+	}
+
+	public List<HotelOption> searchHotels(TravelRequirements req, String workflowId) {
+		return trace("HotelAgent", workflowId, () -> filterHotels(hotels.search(req), req));
+	}
+
+	public InvoiceDetails quotation(TravelRequirements req, FlightOption flight, HotelOption hotel, String workflowId) {
+		return trace("InvoiceAgent", workflowId, () -> invoiceCalculator.quotation(req, flight, hotel));
+	}
+
+	public InvoiceDetails finalInvoice(InvoiceDetails quotation, String workflowId) {
+		return trace("InvoiceAgent", workflowId, () -> invoiceCalculator.finalInvoice(quotation, "PAID"));
+	}
+
+	private static List<FlightOption> filterFlights(List<FlightOption> options, TravelRequirements req, boolean budget) {
+		return options.stream()
+				.filter(f -> req.maxStops() == null || f.stops() <= req.maxStops())
+				.filter(f -> !budget
+						|| req.maxBudgetInr() == null
+						|| f.price().compareTo(BigDecimal.valueOf(req.maxBudgetInr())) <= 0)
+				.sorted(Comparator.comparing(FlightOption::price))
+				.toList();
+	}
+
+	private static List<HotelOption> filterHotels(List<HotelOption> options, TravelRequirements req) {
+		double minRating = req.minHotelRating() != null ? req.minHotelRating() : 0;
+		Integer hotelCap = req.hotelMaxBudgetInr();
+		return options.stream()
+				.filter(h -> h.rating() >= minRating)
+				.filter(h -> hotelCap == null
+						|| h.totalAccommodationCost().compareTo(BigDecimal.valueOf(hotelCap)) <= 0)
+				.sorted(Comparator.comparing(HotelOption::totalAccommodationCost))
+				.toList();
 	}
 
 	private static String filterMismatchHint(int rawCount, TravelRequirements req) {
@@ -73,21 +112,32 @@ public class TravelAgents {
 				+ ". Try broader preferences (higher budget, allow stops, or a nearer date).";
 	}
 
-	public WeatherForecast forecast(TravelRequirements req, String workflowId) {
-		return tracer.trace("WeatherAgent", workflowId, () -> weather.forecast(req));
+	private <T> T trace(String agent, String workflowId, java.util.concurrent.Callable<T> work) {
+		long start = System.nanoTime();
+		try {
+			T result = work.call();
+			log.info("agent={} workflowId={} durationMs={} error=false", agent, workflowId, elapsedMs(start));
+			return result;
+		} catch (Exception ex) {
+			log.info("agent={} workflowId={} durationMs={} error=true", agent, workflowId, elapsedMs(start));
+			if (ex instanceof RuntimeException runtime) {
+				throw runtime;
+			}
+			throw new IllegalStateException(ex);
+		}
 	}
 
-	public List<HotelOption> searchHotels(TravelRequirements req, String workflowId) {
-		return tracer.trace("HotelAgent", workflowId, () -> {
-			return OptionFilters.hotels(hotels.search(req), req);
-		});
+	private static long elapsedMs(long startNanos) {
+		return (System.nanoTime() - startNanos) / 1_000_000;
 	}
 
-	public InvoiceDetails quotation(TravelRequirements req, FlightOption flight, HotelOption hotel, String workflowId) {
-		return tracer.trace("InvoiceAgent", workflowId, () -> invoiceCalculator.quotation(req, flight, hotel));
-	}
+	public record FlightSearchOutcome(List<FlightOption> options, String indicativePriceNote) {
+		public FlightSearchOutcome {
+			options = options == null ? List.of() : List.copyOf(options);
+		}
 
-	public InvoiceDetails finalInvoice(InvoiceDetails quotation, String workflowId) {
-		return tracer.trace("InvoiceAgent", workflowId, () -> invoiceCalculator.finalInvoice(quotation, "PAID"));
+		public static FlightSearchOutcome of(List<FlightOption> options) {
+			return new FlightSearchOutcome(options, null);
+		}
 	}
 }

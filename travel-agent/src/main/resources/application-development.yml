@@ -1,4 +1,4 @@
-# Local development — overrides only (see application.yml for integrations).
+# Local development — Postgres + Compose (see application.yml for integrations).
 spring:
   config:
     import: optional:file:.env[.properties]
@@ -15,10 +15,5 @@ spring:
     password: ${DB_PASSWORD:password}
 
 app:
-  langgraph:
-    checkpoint:
-      store: memory
-  hitl:
-    store: memory
   llm:
     enabled: false

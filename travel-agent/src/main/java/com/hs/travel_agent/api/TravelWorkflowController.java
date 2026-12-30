@@ -1,5 +1,7 @@
 package com.hs.travel_agent.api;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,13 +18,10 @@ import com.hs.travel_agent.api.dto.HotelRequirementsRequest;
 import com.hs.travel_agent.api.dto.ParseTripRequest;
 import com.hs.travel_agent.api.dto.RejectRequest;
 import com.hs.travel_agent.api.dto.StartTripRequest;
-import com.hs.travel_agent.api.dto.TravelStartRequest;
 import com.hs.travel_agent.api.dto.TravelWorkflowResponse;
 import com.hs.travel_agent.api.dto.WorkflowListItem;
 import com.hs.travel_agent.llm.TripParseResult;
 import com.hs.travel_agent.workflow.TravelWorkflowService;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/travel")
